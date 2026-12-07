@@ -114,6 +114,12 @@ export async function uploadHeroImage(source) {
   return uploadBlob(`config/hero-${Date.now()}.${ext(blob)}`, blob);
 }
 
+/** Sube otras imágenes de la página (por ejemplo la de "Sobre nosotros"). */
+export async function uploadConfigImage(source, name = 'imagen') {
+  const blob = await resizeToBlob(source, 1600, 0.82);
+  return uploadBlob(`config/${name}-${Date.now()}.${ext(blob)}`, blob);
+}
+
 /** Borra archivos de Storage que ya no se usan (no falla si no existen). */
 export async function deleteStorageUrls(urls = []) {
   await Promise.all(

@@ -1,13 +1,15 @@
 import React from 'react';
 import { Instagram, MessageCircle, ArrowUp, Truck, ShieldCheck } from 'lucide-react';
-import { LOGO_SRC, INSTAGRAM_URL, whatsappLink } from './shared';
+import { INSTAGRAM_URL, whatsappLink } from './shared';
+import { useTheme, logoFor } from './theme';
 
 export default function Footer({ onNavigate }) {
+  const theme = useTheme();
   return (
-    <footer className="border-t border-line bg-surface/40 pb-24 md:pb-0">
+    <footer id="contacto" className="relative z-[1] border-t border-line bg-surface/40 pb-24 md:pb-0">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-[1.3fr_1fr_1fr]">
         <div>
-          <img src={LOGO_SRC} alt="Verzing.co" className="h-9 w-auto" />
+          <img src={logoFor(theme)} alt="Verzing.co" className="h-9 w-auto" />
           <p className="text-muted text-sm mt-4 max-w-sm leading-relaxed">
             Sneakers Triple A seleccionados a mano. Escríbenos, te asesoramos con la talla y te lo enviamos a toda Colombia.
           </p>
@@ -23,7 +25,7 @@ export default function Footer({ onNavigate }) {
 
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-brand mb-4">Navega</p>
-          <ul className="space-y-3 text-sm text-neutral-300">
+          <ul className="space-y-3 text-sm text-white/75">
             <li><button onClick={() => onNavigate('shop')} className="hover:text-white">Catálogo</button></li>
             <li><button onClick={() => onNavigate('sizes')} className="hover:text-white">Guía de tallas</button></li>
             <li><button onClick={() => onNavigate('about')} className="hover:text-white">Sobre nosotros</button></li>
@@ -32,7 +34,7 @@ export default function Footer({ onNavigate }) {
 
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-brand mb-4">Compra tranquilo</p>
-          <ul className="space-y-3 text-sm text-neutral-300">
+          <ul className="space-y-3 text-sm text-white/75">
             <li className="flex gap-2"><Truck size={18} className="text-brand shrink-0" /> Envíos a toda Colombia</li>
             <li className="flex gap-2"><ShieldCheck size={18} className="text-brand shrink-0" /> Calidad Triple A revisada</li>
             <li className="flex gap-2"><MessageCircle size={18} className="text-brand shrink-0" /> Atención directa por WhatsApp</li>

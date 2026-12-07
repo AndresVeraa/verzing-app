@@ -14,7 +14,7 @@ export default function Hero({ cmsTextos, heroImage, brands = [], onShop }) {
   const lines = String(t.titleMain || DEFAULTS.titleMain).split('\n');
 
   return (
-    <section className="relative overflow-hidden pt-24 md:pt-28">
+    <section id="inicio" className="relative overflow-hidden pt-24 md:pt-28">
       {/* Resplandor naranja de fondo */}
       <div aria-hidden className="pointer-events-none absolute -top-40 -right-40 w-[38rem] h-[38rem] rounded-full bg-brand/25 blur-[120px]" />
       <div aria-hidden className="pointer-events-none absolute top-1/2 -left-48 w-[28rem] h-[28rem] rounded-full bg-brand/10 blur-[110px]" />
@@ -38,7 +38,7 @@ export default function Hero({ cmsTextos, heroImage, brands = [], onShop }) {
             ))}
           </h1>
 
-          <p className="mt-6 text-base sm:text-lg text-neutral-300 max-w-md leading-relaxed fade-in-up" style={{ animationDelay: '0.7s' }}>
+          <p className="mt-6 text-base sm:text-lg text-white/75 max-w-md leading-relaxed fade-in-up" style={{ animationDelay: '0.7s' }}>
             {t.subtitle}
           </p>
 

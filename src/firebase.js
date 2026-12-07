@@ -1,6 +1,6 @@
 // Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { 
   getAuth, 
@@ -11,7 +11,8 @@ import {
   sendPasswordResetEmail,
   signOut,
   onAuthStateChanged,
-  updateProfile
+  updateProfile,
+  sendEmailVerification
 } from 'firebase/auth';
 
 // Your web app's Firebase configuration
@@ -27,7 +28,16 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+// Guarda una copia del catálogo en el navegador: la segunda visita carga al instante
+// y la tienda sigue mostrando productos aunque la conexión esté lenta.
+function createDb() {
+  try {
+    return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch {
+    return getFirestore(app);
+  }
+}
+export const db = createDb();
 
 // Firebase Storage (fotos de productos, hero y modelos 3D)
 export const storage = getStorage(app);
@@ -60,7 +70,7 @@ export const logout = () =>
 export const updateUserProfile = (user, data) =>
   updateProfile(user, data);
 
-export { onAuthStateChanged };
+export { onAuthStateChanged, sendEmailVerification };
 
 // Helpful flag used by the app to detect if firebaseConfig has been populated
 export const firebaseConfigured = Boolean(

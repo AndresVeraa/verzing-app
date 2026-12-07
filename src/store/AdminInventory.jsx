@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Search, X, Pencil, Copy, Trash2, Upload, Star, ChevronLeft, ChevronRight, Check, Loader2, PackageX, Tag } from 'lucide-react';
-import { fileToPreviewDataUrl, uploadProductImages, uploadHeroImage, deleteStorageUrls, storageErrorMessage, isDataUrl } from '../imageUpload';
+import { fileToPreviewDataUrl, uploadProductImages, uploadHeroImage, uploadConfigImage, deleteStorageUrls, storageErrorMessage, isDataUrl } from '../imageUpload';
 import { imagesOf, coverOf, money, isPromoActive, normalize } from './shared';
 import { db } from '../firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 const BRANDS = ['Nike', 'Jordan', 'Adidas', 'New Balance', 'Asics', 'Puma', 'Vans', 'Converse', 'On Cloud', 'Reebok', 'Under Armour', 'Skechers', 'Lacoste', 'Hugo Boss', 'Louis Vuitton', 'Dolce & Gabbana', 'Amiri', 'Off White', 'Fila', 'Le coq sportif'];
 const GENDERS = ['Hombre', 'Dama', 'Unisex', 'Niños'];
@@ -92,23 +92,36 @@ export default function AdminInventory({ products, createProduct, updateProduct,
   const migrate = async () => {
     if (!confirm(`Se subirán las fotos de ${pending.length} productos a Firebase Storage. ¿Continuar?`)) return;
     let ok = 0;
+    let done = 0;
+    let fatal = null;
     const failed = [];
-    for (let i = 0; i < pending.length; i++) {
-      const p = pending[i];
-      setMigration(`Migrando ${i + 1}/${pending.length}…`);
-      try {
-        const { image, thumb } = await uploadProductImages(String(p.id), imagesOf(p), { currentThumb: p.thumb && !isDataUrl(p.thumb) ? p.thumb : null });
-        await updateProduct(p.id, { image, thumb: thumb || null });
-        ok++;
-      } catch (err) {
-        console.error('Migración falló en', p.id, err);
-        failed.push(p.name || p.id);
-        if (['storage/unauthorized', 'storage/unknown', 'storage/bucket-not-found', 'storage/project-not-found'].includes(err?.code)) {
-          setMigration('');
-          alert(`❌ ${storageErrorMessage(err)}\n\nMigrados antes del error: ${ok}.`);
-          return;
+    const queue = [...pending];
+    const FATAL = ['storage/unauthorized', 'storage/unknown', 'storage/bucket-not-found', 'storage/project-not-found', 'permission-denied'];
+    setMigration(`Migrando 0/${queue.length}…`);
+    // 3 productos a la vez: bastante más rápido que uno por uno
+    const worker = async () => {
+      while (queue.length && !fatal) {
+        const p = queue.shift();
+        try {
+          const { image, thumb } = await uploadProductImages(String(p.id), imagesOf(p), { currentThumb: p.thumb && !isDataUrl(p.thumb) ? p.thumb : null });
+          await updateProduct(p.id, { image, thumb: thumb || null });
+          ok++;
+        } catch (err) {
+          console.error('Migración falló en', p.id, err);
+          failed.push(p.name || p.id);
+          if (FATAL.includes(err?.code)) fatal = err;
         }
+        done++;
+        setMigration(`Migrando ${done}/${pending.length}…`);
       }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (fatal) {
+      setMigration('');
+      alert(`❌ ${fatal.code === 'permission-denied' ? 'La base de datos rechazó el cambio: entra con tu cuenta de administrador (Google) y publica las reglas.' : storageErrorMessage(fatal)}
+
+Migrados antes del error: ${ok}.`);
+      return;
     }
     if (isDataUrl(heroImage)) {
       try {
@@ -121,6 +134,19 @@ export default function AdminInventory({ products, createProduct, updateProduct,
         console.error(err);
         failed.push('Imagen de portada');
       }
+    }
+    // Imagen de "Sobre nosotros" guardada dentro de los textos (hace lenta la carga)
+    try {
+      const snap = await getDoc(doc(db, 'configuracion', 'textos_web'));
+      const img = snap.exists() ? snap.data().designImage : '';
+      if (isDataUrl(img)) {
+        setMigration('Migrando imagen de Nosotros…');
+        const url = await uploadConfigImage(img, 'nosotros');
+        await setDoc(doc(db, 'configuracion', 'textos_web'), { designImage: url }, { merge: true });
+      }
+    } catch (err) {
+      console.error(err);
+      failed.push('Imagen de Nosotros');
     }
     setMigration('');
     alert(failed.length ? `Migrados: ${ok}. Fallaron ${failed.length}: ${failed.slice(0, 5).join(', ')}. Puedes reintentar.` : `✅ Listo: ${ok} productos migrados.`);
@@ -135,16 +161,27 @@ export default function AdminInventory({ products, createProduct, updateProduct,
           <p className="text-sm text-neutral-500 mt-1">{stats.total} modelos · {stats.promo} en oferta · {stats.soldOut} agotados</p>
         </div>
         <div className="flex gap-2">
-          {usingFirestore && pending.length > 0 && (
-            <button onClick={migrate} disabled={Boolean(migration)} className="h-11 px-4 rounded-full border border-neutral-300 text-sm font-semibold hover:bg-neutral-100 disabled:opacity-60 flex items-center gap-2">
-              {migration ? <><Loader2 size={16} className="animate-spin" /> {migration}</> : <><Upload size={16} /> Migrar {pending.length} a Storage</>}
-            </button>
-          )}
           <button onClick={() => setEditor({ id: null, form: { ...EMPTY } })} className="h-11 px-5 rounded-full bg-[#E46824] hover:bg-[#cf5b1c] text-white text-sm font-bold flex items-center gap-2">
             <Plus size={18} /> Nuevo modelo
           </button>
         </div>
       </div>
+
+      {/* Aviso grande: fotos dentro de la base de datos = tienda lenta */}
+      {usingFirestore && (pending.length > 0 || isDataUrl(heroImage)) && (
+        <div className="mb-6 rounded-2xl border-2 border-[#E46824] bg-orange-50 p-4 sm:p-5 flex flex-wrap items-center gap-4">
+          <div className="flex-1 min-w-[220px]">
+            <p className="font-black text-lg">Tu tienda está cargando lento</p>
+            <p className="text-sm text-neutral-600 mt-1">
+              {pending.length} modelos tienen las fotos guardadas dentro de la base de datos y cada cliente las descarga todas al entrar.
+              Pulsa el botón una sola vez: las fotos se pasan a Storage y la tienda carga mucho más rápido. Tarda unos minutos; no cierres la página.
+            </p>
+          </div>
+          <button onClick={migrate} disabled={Boolean(migration)} className="h-12 px-5 rounded-full bg-[#E46824] hover:bg-[#cf5b1c] text-white text-sm font-bold disabled:opacity-70 flex items-center gap-2">
+            {migration ? <><Loader2 size={16} className="animate-spin" /> {migration}</> : <><Upload size={16} /> Acelerar la tienda</>}
+          </button>
+        </div>
+      )}
 
       {/* Buscador y vistas */}
       <div className="flex flex-col sm:flex-row gap-3 mb-4">

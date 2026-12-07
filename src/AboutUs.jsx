@@ -1,110 +1,115 @@
 import React from 'react';
-import { Truck, CreditCard, Target, Eye } from 'lucide-react';
+import { Truck, CreditCard, Target, Eye, Search, Ruler, MessageCircle, PackageCheck, ArrowRight } from 'lucide-react';
+import { useReveal, whatsappLink, INSTAGRAM_URL } from './store/shared';
 
-const AboutUs = ({ cmsTextos = {} }) => {
-  const {
-    aboutMission = 'Nuestra misión es ofrecer calzado de la más alta calidad, cuidadosamente seleccionado para clientes que valoran autenticidad y estilo.',
-    aboutVision = 'Ser la referencia regional en calzado premium, impulsando comunidad y cultura urbana a través de colecciones exclusivas.',
-    shippingMethods = 'Envíos 24-72h con tracking. Opciones estándar y exprés disponibles.',
-    paymentMethods = 'Aceptamos tarjetas, PSE, transferencias y pagos en cuotas.',
-    welcomeMessage = 'Bienvenido a Verzing — selección curada para auténticos coleccionistas.',
-    designImage = ''
-  } = cmsTextos;
+const DEFAULTS = {
+  aboutMission: 'Ofrecer calzado de la más alta calidad, seleccionado a mano para quienes valoran el estilo.',
+  aboutVision: 'Ser la referencia en sneakers Triple A en Colombia, impulsando la cultura urbana.',
+  shippingMethods: 'Enviamos a toda Colombia.',
+  paymentMethods: 'Coordinas el pago por WhatsApp.',
+  welcomeMessage: 'Sneakers Triple A seleccionados a mano. Te asesoramos con la talla y te los enviamos a toda Colombia.',
+  designImage: '',
+};
+
+const STEPS = [
+  { icon: Search, title: 'Elige tu par', text: 'Busca por marca, talla o estilo en el catálogo.' },
+  { icon: Ruler, title: 'Escoge tu talla', text: 'Si tienes dudas, usa la guía de tallas o pregúntanos.' },
+  { icon: MessageCircle, title: 'Pide por WhatsApp', text: 'Te confirmamos disponibilidad, pago y envío.' },
+  { icon: PackageCheck, title: 'Recíbelo en casa', text: 'Revisado antes de salir y enviado a tu ciudad.' },
+];
+
+function Reveal({ children, delay = 0, className = '' }) {
+  const [ref, visible] = useReveal();
+  return (
+    <div ref={ref} className={`reveal ${visible ? 'is-visible' : ''} ${className}`} style={{ '--reveal-delay': `${delay}ms` }}>
+      {children}
+    </div>
+  );
+}
+
+/** Sobre nosotros: quiénes somos, cómo comprar y cómo pagamos/enviamos. */
+export default function AboutUs({ cmsTextos }) {
+  // cmsTextos puede llegar vacío mientras carga: nunca debe romper la página
+  const t = { ...DEFAULTS, ...(cmsTextos || {}) };
+  const pick = (v, d) => (typeof v === 'string' && v.trim() ? v : d);
 
   const cards = [
-    { icon: Target, title: 'Nuestra Misión', content: aboutMission, color: 'amber' },
-    { icon: Eye, title: 'Nuestra Visión', content: aboutVision, color: 'emerald' },
-    { icon: Truck, title: 'Métodos de Envío', content: shippingMethods, color: 'blue' },
-    { icon: CreditCard, title: 'Métodos de Pago', content: paymentMethods, color: 'purple' }
+    { icon: Target, title: 'Misión', text: pick(t.aboutMission, DEFAULTS.aboutMission) },
+    { icon: Eye, title: 'Visión', text: pick(t.aboutVision, DEFAULTS.aboutVision) },
+    { icon: Truck, title: 'Envíos', text: pick(t.shippingMethods, DEFAULTS.shippingMethods) },
+    { icon: CreditCard, title: 'Pagos', text: pick(t.paymentMethods, DEFAULTS.paymentMethods) },
   ];
 
   return (
-    <section className="min-h-screen bg-[#FDFCFB] pt-24 pb-20 px-4 sm:px-6">
+    <section className="relative pt-28 md:pt-32 pb-20 px-4 sm:px-6">
       <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-10 sm:mb-16 animate-in fade-in slide-in-from-bottom-4 duration-700">
-          <h4 className="text-amber-600 font-bold tracking-[0.3em] sm:tracking-[0.5em] text-[9px] sm:text-[10px] uppercase mb-3 sm:mb-4 flex items-center justify-center gap-2">
-            <span className="w-6 sm:w-8 h-[1px] bg-amber-600"></span>
-            Conoce Verzing
-            <span className="w-6 sm:w-8 h-[1px] bg-amber-600"></span>
-          </h4>
-          <h1 className="text-3xl sm:text-4xl md:text-6xl font-black tracking-tighter uppercase mb-4 sm:mb-6">
-            Sobre <span className="text-amber-600">Nosotros</span>
-          </h1>
-          <p className="text-neutral-500 max-w-xl mx-auto text-sm sm:text-base leading-relaxed px-2">
-            {welcomeMessage}
-          </p>
-        </div>
+        {/* Encabezado */}
+        <div className="grid md:grid-cols-[1.2fr_1fr] gap-10 items-center mb-16">
+          <div>
+            <p className="text-brand font-bold uppercase tracking-[0.3em] text-xs mb-4">Conoce Verzing</p>
+            <h1 className="font-display font-black uppercase leading-[0.9] text-5xl sm:text-6xl md:text-7xl">
+              Sobre <span className="text-brand">nosotros</span>
+            </h1>
+            <p className="mt-6 text-lg text-white/70 max-w-xl leading-relaxed">{pick(t.welcomeMessage, DEFAULTS.welcomeMessage)}</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a href={whatsappLink('Hola Verzing! Quiero más información 👟')} target="_blank" rel="noreferrer" className="h-12 px-6 rounded-full bg-brand hover:bg-brand-dark text-white font-bold inline-flex items-center gap-2 transition-colors">
+                <MessageCircle size={18} /> Escríbenos
+              </a>
+              <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="h-12 px-6 rounded-full border border-line hover:border-white/40 font-bold inline-flex items-center gap-2 transition-colors">
+                Instagram <ArrowRight size={16} />
+              </a>
+            </div>
+          </div>
 
-        {/* Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 mb-10 sm:mb-12">
-          {cards.map((card, idx) => {
-            const Icon = card.icon;
-            return (
-              <div 
-                key={idx}
-                className="bg-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 border-2 border-neutral-100 hover:border-amber-200 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 group animate-in fade-in slide-in-from-bottom-4"
-                style={{ animationDelay: `${idx * 100}ms` }}
-              >
-                <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-${card.color}-50 flex items-center justify-center mb-4 sm:mb-6 group-hover:scale-110 transition-transform`}>
-                  <Icon size={20} className={`text-${card.color}-600 sm:hidden`} />
-                  <Icon size={24} className={`text-${card.color}-600 hidden sm:block`} />
+          {t.designImage ? (
+            <div className="relative rounded-[2rem] overflow-hidden ring-1 ring-white/10 aspect-[4/3] bg-surface">
+              <img src={t.designImage} alt="Verzing" loading="lazy" className="w-full h-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-3">
+              {[['100%', 'Revisado'], ['AAA', 'Calidad'], ['COL', 'Envíos']].map(([n, l]) => (
+                <div key={l} className="rounded-3xl bg-surface ring-1 ring-white/5 p-5 text-center">
+                  <p className="font-display font-black text-3xl text-brand">{n}</p>
+                  <p className="text-xs uppercase tracking-widest text-muted mt-1">{l}</p>
                 </div>
-                <h3 className="text-lg sm:text-xl font-black uppercase tracking-tight mb-2 sm:mb-3">{card.title}</h3>
-                <p className="text-neutral-600 leading-relaxed text-sm sm:text-base">{card.content}</p>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Misión, visión, envíos, pagos */}
+        <div className="grid sm:grid-cols-2 gap-4 mb-20">
+          {cards.map(({ icon, title, text }, i) => { const Icon = icon; return (
+            <Reveal key={title} delay={i * 80}>
+              <div className="h-full rounded-3xl bg-surface ring-1 ring-white/5 p-6 sm:p-8 transition-all duration-300 hover:ring-brand/60 hover:-translate-y-1">
+                <div className="w-12 h-12 rounded-2xl bg-brand/15 text-brand flex items-center justify-center mb-5">
+                  <Icon size={22} />
+                </div>
+                <h3 className="font-display font-black uppercase text-2xl mb-2">{title}</h3>
+                <p className="text-white/70 leading-relaxed">{text}</p>
               </div>
-            );
-          })}
+            </Reveal>
+          ); })}
         </div>
 
-        {/* Design Image (opcional) */}
-        {designImage && (
-          <div className="flex justify-center animate-in fade-in zoom-in-95 duration-500 px-2">
-            <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl max-w-2xl w-full">
-              <img src={designImage} alt="Verzing Design" className="w-full h-48 sm:h-64 object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent"></div>
-            </div>
-          </div>
-        )}
-
-        {/* Brand Values - Mobile: vertical stack, Desktop: horizontal */}
-        <div className="mt-12 sm:mt-16 text-center">
-          {/* Mobile: Vertical cards */}
-          <div className="sm:hidden space-y-3">
-            <div className="bg-black text-white rounded-2xl py-4 px-6 flex justify-between items-center">
-              <p className="text-[10px] uppercase tracking-widest text-neutral-400">Autenticidad</p>
-              <p className="text-xl font-black">100%</p>
-            </div>
-            <div className="bg-black text-white rounded-2xl py-4 px-6 flex justify-between items-center">
-              <p className="text-[10px] uppercase tracking-widest text-neutral-400">Calidad</p>
-              <p className="text-xl font-black">Triple A</p>
-            </div>
-            <div className="bg-black text-white rounded-2xl py-4 px-6 flex justify-between items-center">
-              <p className="text-[10px] uppercase tracking-widest text-neutral-400">Envío</p>
-              <p className="text-xl font-black">24-72h</p>
-            </div>
-          </div>
-          {/* Desktop: Horizontal pill */}
-          <div className="hidden sm:inline-flex items-center gap-6 md:gap-8 py-5 md:py-6 px-8 md:px-10 bg-black text-white rounded-full">
-            <div className="text-center">
-              <p className="text-xl md:text-2xl font-black">100%</p>
-              <p className="text-[8px] uppercase tracking-widest text-neutral-400">Autenticidad</p>
-            </div>
-            <div className="w-px h-6 md:h-8 bg-white/20"></div>
-            <div className="text-center">
-              <p className="text-xl md:text-2xl font-black">Triple A</p>
-              <p className="text-[8px] uppercase tracking-widest text-neutral-400">Calidad</p>
-            </div>
-            <div className="w-px h-6 md:h-8 bg-white/20"></div>
-            <div className="text-center">
-              <p className="text-xl md:text-2xl font-black">24-72h</p>
-              <p className="text-[8px] uppercase tracking-widest text-neutral-400">Envío</p>
-            </div>
-          </div>
-        </div>
+        {/* Cómo comprar */}
+        <h2 className="font-display font-black uppercase text-3xl sm:text-4xl mb-8">
+          Cómo <span className="text-brand">comprar</span>
+        </h2>
+        <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {STEPS.map(({ icon, title, text }, i) => { const Icon = icon; return (
+            <Reveal key={title} delay={i * 90}>
+              <li className="h-full rounded-3xl bg-surface ring-1 ring-white/5 p-6 relative overflow-hidden">
+                <span className="absolute -right-2 -top-4 font-display font-black text-8xl text-white/5 select-none">{i + 1}</span>
+                <Icon size={24} className="text-brand mb-4" />
+                <p className="font-bold text-lg">{title}</p>
+                <p className="text-sm text-muted mt-1">{text}</p>
+              </li>
+            </Reveal>
+          ); })}
+        </ol>
       </div>
     </section>
   );
-};
-
-export default AboutUs;
+}

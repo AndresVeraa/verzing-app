@@ -93,7 +93,7 @@ function Chip({ active, onClick, children, count }) {
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`shrink-0 h-10 px-4 rounded-full text-sm font-semibold border transition-all active:scale-95 ${active ? 'bg-white text-black border-white' : 'bg-surface border-line text-neutral-300 hover:border-neutral-500'}`}
+      className={`shrink-0 h-10 px-4 rounded-full text-sm font-semibold border transition-all active:scale-95 ${active ? 'bg-white text-black border-white' : 'bg-surface border-line text-white/75 hover:border-white/40'}`}
     >
       {children}
       {count != null && <span className={`ml-1.5 text-xs ${active ? 'text-black/50' : 'text-muted'}`}>{count}</span>}
@@ -256,7 +256,7 @@ export default function Catalog({ products, isLoading, onOpenProduct, searchFocu
                 <button
                   key={b}
                   onClick={() => setBrand(b)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm transition-colors ${brand === b ? 'bg-brand/15 text-brand-light font-bold' : 'text-neutral-300 hover:bg-surface'}`}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm transition-colors ${brand === b ? 'bg-brand/15 text-brand-light font-bold' : 'text-white/75 hover:bg-surface'}`}
                 >
                   {b} <span className="text-xs text-muted">{n}</span>
                 </button>

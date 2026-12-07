@@ -38,7 +38,7 @@ export default function PromoStrip({ products, onOpenProduct }) {
   if (!promos.length) return null;
 
   return (
-    <section ref={ref} className={`reveal ${visible ? 'is-visible' : ''} py-10 md:py-14`}>
+    <section id="ofertas" ref={ref} className={`reveal ${visible ? 'is-visible' : ''} py-10 md:py-14`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex items-end justify-between mb-5">
           <h2 className="font-display font-black uppercase text-3xl sm:text-5xl leading-none flex items-center gap-3">

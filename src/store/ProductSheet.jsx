@@ -57,11 +57,14 @@ export default function ProductSheet({ product, onClose, addToCart, userProfile,
 
   const handleWhatsApp = async () => {
     if (soldOut || !requireSize() || redeeming) return;
+    const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    // En computador se abre la pestaña antes de esperar el cupón (si no, el navegador la bloquea)
+    const win = !mobile && hasCoupon ? window.open('', '_blank') : null;
     if (hasCoupon && onUseCoupon) {
       setRedeeming(true);
       const ok = await onUseCoupon();
       setRedeeming(false);
-      if (!ok) { alert('Tu cupón ya fue utilizado. Los precios se actualizaron.'); return; }
+      if (!ok) { win?.close(); alert('Tu cupón ya fue utilizado. Los precios se actualizaron.'); return; }
     }
     let msg = `Hola Verzing! 👋\n\nMe interesa el modelo *${product.name}*\n*Talla:* ${size}\n`;
     if (hasCoupon) {
@@ -71,7 +74,8 @@ export default function ProductSheet({ product, onClose, addToCart, userProfile,
     }
     msg += `\n¿Está disponible?`;
     const url = whatsappLink(msg);
-    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) window.location.assign(url);
+    if (mobile) window.location.assign(url);
+    else if (win) win.location.href = url;
     else window.open(url, '_blank', 'noopener');
   };
 
@@ -152,7 +156,7 @@ export default function ProductSheet({ product, onClose, addToCart, userProfile,
                     onClick={() => setSize(s)}
                     disabled={soldOut}
                     aria-pressed={size === s}
-                    className={`h-12 rounded-xl text-sm font-bold border transition-all active:scale-95 disabled:opacity-40 ${size === s ? 'bg-white text-black border-white scale-105' : 'border-line bg-surface-2 hover:border-neutral-400'}`}
+                    className={`h-12 rounded-xl text-sm font-bold border transition-all active:scale-95 disabled:opacity-40 ${size === s ? 'bg-white text-black border-white scale-105' : 'border-line bg-surface-2 hover:border-white/40'}`}
                   >
                     {s}
                   </button>
@@ -201,7 +205,7 @@ function BuyButtons({ soldOut, added, redeeming, handleAdd, handleWhatsApp }) {
     <>
       <button
         onClick={handleAdd}
-        className={`shine flex-1 h-14 rounded-full font-bold flex items-center justify-center gap-2 transition-colors ${added ? 'bg-emerald-500 text-white' : 'bg-white text-black hover:bg-neutral-200'}`}
+        className={`shine flex-1 h-14 rounded-full font-bold flex items-center justify-center gap-2 transition-colors ${added ? 'bg-emerald-500 text-white' : 'bg-white text-black hover:bg-white/85'}`}
       >
         {added ? <><Check size={18} /> ¡Agregado!</> : <><ShoppingBag size={18} /> Agregar al carrito</>}
       </button>

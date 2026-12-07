@@ -28,8 +28,8 @@ import {
   Award
 } from 'lucide-react';
 
-import { db, firebaseConfigured, auth, loginWithEmail, registerWithEmail, loginWithGoogle, resetPassword, logout, updateUserProfile, onAuthStateChanged } from './firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, setDoc, deleteDoc, doc, serverTimestamp, getDoc, updateDoc } from 'firebase/firestore';
+import { db, firebaseConfigured, auth, loginWithEmail, registerWithEmail, loginWithGoogle, resetPassword, logout, updateUserProfile, onAuthStateChanged, sendEmailVerification } from './firebase';
+import { collection, query, onSnapshot, addDoc, setDoc, deleteDoc, doc, serverTimestamp, getDoc, updateDoc } from 'firebase/firestore';
 import AboutUs from './AboutUs';
 import Navbar from './store/Navbar';
 import Hero from './store/Hero';
@@ -39,13 +39,14 @@ import ProductSheet from './store/ProductSheet';
 import Footer from './store/Footer';
 import IntroSplash from './store/IntroSplash';
 import AdminInventory from './store/AdminInventory';
+import SizeGuide from './store/SizeGuide';
+import ErrorBoundary from './store/ErrorBoundary';
+import ParticleField, { ChapterNav } from './store/ParticleField';
 import { isAdminEmail } from './adminConfig';
-import { priceOf } from './store/shared';
-import { uploadHeroImage, storageErrorMessage } from './imageUpload';
+import { priceOf, isPromoActive } from './store/shared';
+import { uploadHeroImage, uploadConfigImage, storageErrorMessage } from './imageUpload';
 
 // Local size-guide assets
-import Tabladetallas from './assets/Tallas/Tabladetallas.jpeg';
-import Comomedir from './assets/Tallas/Comomedir.jpeg';
 
 // --- DATOS INICIALES ---
 const DEFAULT_PRODUCTS = [
@@ -956,10 +957,12 @@ const AdminPanel = ({ products, onNotify, createProduct, updateProduct, deletePr
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const dataUrl = await compressImageFile(file, 1);
-        setDesignData(prev => ({ ...prev, designImage: dataUrl }));
+        // Con Firebase se sube a Storage (rápido); sin Firebase se guarda en el navegador
+        const url = usingFirestore ? await uploadConfigImage(file, 'nosotros') : await compressImageFile(file, 1);
+        setDesignData(prev => ({ ...prev, designImage: url }));
       } catch (err) {
-        console.error('Error compressing design image:', err);
+        console.error('Error subiendo imagen de Nosotros:', err);
+        alert('❌ ' + storageErrorMessage(err));
       }
     };
 
@@ -1317,10 +1320,16 @@ const CartDrawer = ({ isOpen, onClose, cart, removeFromCart, clearCart, currentU
 
     setIsProcessing(true); // Bloquear múltiples clics
 
+    // En computador la pestaña se abre YA (antes de esperar el cupón); si se abre después,
+    // el navegador la bloquea como ventana emergente.
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const waWindow = isMobile ? null : window.open('', '_blank');
+    const abort = () => { waWindow?.close(); setIsProcessing(false); };
+
     const phone = (WHATSAPP_NUMBER || '').toString().replace(/\D/g, '');
     if (!phone) {
       alert('Número de WhatsApp no configurado');
-      setIsProcessing(false);
+      abort();
       return;
     }
 
@@ -1332,7 +1341,7 @@ const CartDrawer = ({ isOpen, onClose, cart, removeFromCart, clearCart, currentU
       
       if (!redeemed) {
         alert('Tu cupón ya fue utilizado. Por favor, actualiza tu carrito.');
-        setIsProcessing(false);
+        abort();
         return; // No continuar si el cupón ya fue usado
       }
     }
@@ -1368,15 +1377,14 @@ const CartDrawer = ({ isOpen, onClose, cart, removeFromCart, clearCart, currentU
     const encodedMessage = encodeURIComponent(message);
     const whatsappUrl = `https://wa.me/${phone}?text=${encodedMessage}`;
     
-    // Detectar si es móvil
-    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
     
     // En móvil usar location.href para evitar bloqueo de popup
     // En PC usar window.open para abrir en nueva pestaña
     if (isMobile) {
       window.location.href = whatsappUrl;
     } else {
-      window.open(whatsappUrl, '_blank');
+      if (waWindow) waWindow.location.href = whatsappUrl;
+      else window.open(whatsappUrl, '_blank');
     }
     
     // Limpiar carrito después de enviar a WhatsApp
@@ -1504,176 +1512,6 @@ const CartDrawer = ({ isOpen, onClose, cart, removeFromCart, clearCart, currentU
 
 // --- APP PRINCIPAL ---
 
-const SizeGuide = ({ onBack }) => {
-  const [gender, setGender] = useState('men');
-  const [selectedSize, setSelectedSize] = useState(40);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [lightboxSrc, setLightboxSrc] = useState(null);
-
-  // Datos de referencia (Talla EU vs Medida en CM)
-  const sizeData = {
-    men: [
-      { eu: 38, cm: 24.5 }, { eu: 39, cm: 25 }, { eu: 40, cm: 25.5 },
-      { eu: 41, cm: 26 }, { eu: 42, cm: 26.5 }, { eu: 43, cm: 27.5 }, { eu: 44, cm: 28 }
-    ],
-    women: [
-      { eu: 35, cm: 22 }, { eu: 36, cm: 22.5 }, { eu: 37, cm: 23.5 },
-      { eu: 38, cm: 24 }, { eu: 39, cm: 25 }, { eu: 40, cm: 25.5 }
-    ]
-  };
-
-  const currentMeasure = sizeData[gender].find(s => s.eu === selectedSize) || sizeData[gender][0];
-  const shoeScale = (currentMeasure.cm / 30) * 100;
-
-  // Map cm to a hue-rotate value (-60deg .. +60deg)
-  const sizesArr = sizeData[gender];
-  const minCm = sizesArr[0].cm;
-  const maxCm = sizesArr[sizesArr.length - 1].cm;
-  const hue = ((currentMeasure.cm - minCm) / (maxCm - minCm)) * 120 - 60;
-  const imgFilter = `hue-rotate(${hue}deg) saturate(1.05) contrast(0.98)`;
-
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    const onKey = (e) => { if (e.key === 'Escape') setLightboxOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [lightboxOpen]);
-
-  return (
-    <div className="max-w-6xl mx-auto p-3 sm:p-6 md:p-10 bg-white rounded-2xl sm:rounded-[3rem] border-2 border-neutral-100 shadow-sm animate-in fade-in slide-in-from-bottom-6 duration-700">
-      {/* Header con Botón Volver */}
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 sm:mb-12 gap-4 sm:gap-6">
-        <div className="text-center sm:text-left">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-tighter italic leading-none">Guía de Tallas</h2>
-          <p className="text-neutral-400 text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.15em] sm:tracking-[0.2em] mt-1 sm:mt-2 flex items-center justify-center sm:justify-start gap-2">
-            <span className="w-3 sm:w-4 h-[1px] bg-amber-600"></span> Ajuste de Precisión Verzing
-          </p>
-        </div>
-        <button 
-          onClick={() => onBack && onBack()} 
-          className="group flex items-center gap-2 sm:gap-3 px-4 sm:px-6 py-2.5 sm:py-3 bg-neutral-50 hover:bg-black hover:text-white rounded-xl sm:rounded-2xl transition-all duration-300 border border-neutral-100"
-        >
-          <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest">Cerrar Guía</span>
-          <X size={14} className="sm:hidden group-hover:rotate-90 transition-transform" />
-          <X size={16} className="hidden sm:block group-hover:rotate-90 transition-transform" />
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-start">
-        {/* COLUMNA IZQUIERDA: Visualización y Fotos (7/12) */}
-        <div className="lg:col-span-7 space-y-4 sm:space-y-6">
-          {/* Contenedor del Zapato a Escala */}
-          <div className="relative flex flex-col items-center justify-center bg-neutral-50 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-6 md:p-10 h-[280px] sm:h-[350px] md:h-[450px] border border-neutral-100 overflow-hidden shadow-inner">
-            <div className="absolute top-3 left-3 sm:top-6 sm:left-6 flex items-center gap-1.5 sm:gap-2 text-[8px] sm:text-[9px] font-black uppercase text-amber-600 bg-white/80 backdrop-blur px-2 sm:px-3 py-1 sm:py-1.5 rounded-md sm:rounded-lg shadow-sm">
-              <Maximize2 size={10} className="sm:hidden" />
-              <Maximize2 size={12} className="hidden sm:block" /> Escala Real Relativa
-            </div>
-            
-            <div 
-              className="transition-all duration-700 ease-out flex flex-col items-center"
-              style={{ width: `${shoeScale}%`, maxWidth: '90%' }}
-            >
-              <img 
-                src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=800" 
-                alt="Escala" 
-                className="w-full drop-shadow-[0_20px_20px_rgba(0,0,0,0.12)] sm:drop-shadow-[0_35px_35px_rgba(0,0,0,0.15)] grayscale hover:grayscale-0 transition-all duration-500 cursor-crosshair"
-                style={{ filter: imgFilter, transition: 'filter 0.5s ease' }}
-              />
-              {/* Regla Inferior */}
-              <div className="w-full h-[2px] bg-black mt-4 sm:mt-6 relative">
-                <div className="absolute -left-0.5 -top-1 w-1 h-2 sm:h-3 bg-black"></div>
-                <div className="absolute -right-0.5 -top-1 w-1 h-2 sm:h-3 bg-black"></div>
-                <div className="absolute -bottom-7 sm:-bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center">
-                  <span className="text-[10px] sm:text-[11px] font-black tracking-tighter bg-black text-white px-2 sm:px-3 py-0.5 sm:py-1 rounded-full">{currentMeasure.cm} CM</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* GALERÍA DE 2 IMÁGENES */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            {[Tabladetallas, Comomedir].map((src, idx) => (
-              <div key={idx} className="group relative h-36 sm:h-48 md:h-56 lg:h-64 rounded-xl sm:rounded-2xl md:rounded-[2rem] overflow-hidden border border-neutral-100 shadow-sm cursor-zoom-in flex items-center justify-center bg-neutral-50">
-                <img
-                  src={src}
-                  alt={idx === 0 ? 'Tabla de tallas' : 'Cómo medir'}
-                  className="w-full h-full object-contain p-2 sm:p-4 group-hover:scale-105 transition-transform duration-500"
-                  onClick={() => { setLightboxSrc(src); setLightboxOpen(true); }}
-                />
-                <div className="absolute inset-0 bg-black/6 group-hover:bg-transparent transition-colors pointer-events-none"></div>
-              </div>
-            ))}
-          </div>
-
-          {/* Lightbox modal para ampliar imagen */}
-          {lightboxOpen && (
-            <div className="fixed inset-0 z-[200] flex items-center justify-center p-2 sm:p-4">
-              <div className="absolute inset-0 bg-black/80" onClick={() => setLightboxOpen(false)}></div>
-              <div className="relative max-w-4xl w-full z-50">
-                <button onClick={() => setLightboxOpen(false)} className="absolute top-2 right-2 sm:top-3 sm:right-3 z-50 p-1.5 sm:p-2 bg-white rounded-full">
-                  <X size={16} className="sm:hidden" />
-                  <X size={20} className="hidden sm:block" />
-                </button>
-                <img src={lightboxSrc} alt="Ampliada" className="w-full max-h-[85vh] sm:max-h-[90vh] object-contain rounded-lg sm:rounded-xl" />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* COLUMNA DERECHA: Controles (5/12) */}
-        <div className="lg:col-span-5 space-y-5 sm:space-y-8 bg-neutral-50/50 p-4 sm:p-6 md:p-8 rounded-2xl sm:rounded-[2.5rem] border border-neutral-100">
-          <div>
-            <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-4 sm:mb-6 text-center">Selecciona Categoría</p>
-            <div className="flex bg-white p-1 sm:p-1.5 rounded-xl sm:rounded-2xl shadow-sm border border-neutral-100">
-              <button 
-                onClick={() => { setGender('men'); setSelectedSize(40); }}
-                className={`flex-1 py-3 sm:py-4 rounded-lg sm:rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.2em] transition-all ${gender === 'men' ? 'bg-black text-white shadow-lg' : 'text-neutral-400 hover:text-black'}`}
-              >Hombres</button>
-              <button 
-                onClick={() => { setGender('women'); setSelectedSize(37); }}
-                className={`flex-1 py-3 sm:py-4 rounded-lg sm:rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.2em] transition-all ${gender === 'women' ? 'bg-black text-white shadow-lg' : 'text-neutral-400 hover:text-black'}`}
-              >Mujeres</button>
-            </div>
-          </div>
-
-          <div>
-            <label className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest mb-4 sm:mb-6 block text-neutral-400 text-center">Talla Europea (EU)</label>
-            <div className="grid grid-cols-4 gap-2 sm:gap-3">
-              {sizeData[gender].map((item) => (
-                <button
-                  key={item.eu}
-                  onClick={() => setSelectedSize(item.eu)}
-                  className={`py-3 sm:py-5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-black transition-all border-2 ${selectedSize === item.eu ? 'border-amber-600 bg-amber-600 text-white scale-105 shadow-md' : 'border-white bg-white hover:border-neutral-200 shadow-sm'}`}
-                >
-                  {item.eu}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-white p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl md:rounded-[2rem] border border-neutral-100 shadow-sm relative overflow-hidden group">
-            <div className="absolute top-0 right-0 w-16 sm:w-24 h-16 sm:h-24 bg-amber-50 rounded-bl-full -mr-6 sm:-mr-10 -mt-6 sm:-mt-10 transition-all group-hover:bg-amber-100"></div>
-            <div className="relative z-10">
-              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-amber-600 mb-1 sm:mb-2">Medida Interna</p>
-              <div className="flex items-baseline gap-1 sm:gap-2">
-                <span className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tighter">{currentMeasure.cm}</span>
-                <span className="text-sm sm:text-lg font-bold text-neutral-400 uppercase">cm</span>
-              </div>
-              <div className="mt-4 sm:mt-6 flex items-center gap-2 sm:gap-3 text-[8px] sm:text-[9px] font-bold uppercase text-neutral-500 bg-neutral-50 p-2 sm:p-3 rounded-lg sm:rounded-xl">
-                <ShieldCheck size={12} className="text-amber-600 sm:hidden" />
-                <ShieldCheck size={14} className="text-amber-600 hidden sm:block" /> Ajuste Sugerido Verzing
-              </div>
-            </div>
-          </div>
-          
-          <button className="w-full bg-black text-white py-4 sm:py-6 rounded-xl sm:rounded-2xl text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] sm:tracking-[0.3em] hover:bg-amber-600 transition-all shadow-xl shadow-black/5">
-            Confirmar Disponibilidad
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 export default function App() {
   // Session (username + role) persisted as verzing_session
@@ -1736,11 +1574,17 @@ export default function App() {
   });
 
   // CMS texts loaded from Firestore (or defaults) - Inicializado como null hasta verificar storage
-  const [cmsTextos, setCmsTextos] = useState(null);
+  const [cmsTextos, setCmsTextos] = useState(() => {
+    // Textos de la visita anterior: el inicio aparece al instante mientras llegan los nuevos
+    try {
+      const cached = localStorage.getItem('verzing_textos_cache') || (!usingFirestore && localStorage.getItem('verzing_textos'));
+      return cached ? { ...DEFAULT_TEXTOS, ...JSON.parse(cached) } : null;
+    } catch { return null; }
+  });
   
   // Hero image URL (editable desde AdminPanel) - Inicializado como null hasta verificar storage
   const DEFAULT_HERO_IMAGE = 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&q=80&w=1000';
-  const [heroImage, setHeroImage] = useState(null);
+  const [heroImage, setHeroImage] = useState(() => localStorage.getItem('verzing_hero_image') || null);
 
   // --- BARRA DE ANUNCIOS CONFIGURABLE ---
   const DEFAULT_ANNOUNCEMENT = {
@@ -1751,72 +1595,45 @@ export default function App() {
   };
   const [announcementConfig, setAnnouncementConfig] = useState(DEFAULT_ANNOUNCEMENT);
 
-  // Cargar heroImage y cmsTextos desde localStorage o Firestore al montar
+  // Cargar textos, portada y barra de anuncios. Se piden las tres cosas al mismo tiempo
+  // y cada una se muestra apenas llega (antes se esperaban una tras otra).
   useEffect(() => {
-    const loadHeroData = async () => {
-      setIsLoadingHero(true);
-      
-      // Delay mínimo para que el skeleton sea visible (mejor UX)
-      const minDelay = new Promise(resolve => setTimeout(resolve, 600));
-      
-      let loadedTextos = DEFAULT_TEXTOS;
-      let loadedImage = DEFAULT_HERO_IMAGE;
-      
-      try {
-        // Cargar textos desde localStorage primero
-        const savedTextos = localStorage.getItem('verzing_textos');
-        if (savedTextos) {
-          loadedTextos = { ...DEFAULT_TEXTOS, ...JSON.parse(savedTextos) };
-        }
-        
-        // Cargar imagen desde localStorage primero
-        const savedImage = localStorage.getItem('verzing_hero_image');
-        if (savedImage) {
-          loadedImage = savedImage;
-        }
-        
-        // Si usa Firestore, verificar si hay datos más recientes
-        if (usingFirestore) {
-          // Cargar textos desde Firestore
-          const cfgRef = doc(db, 'configuracion', 'textos_web');
-          const snap = await getDoc(cfgRef);
-          if (snap && snap.exists()) {
-            loadedTextos = { ...DEFAULT_TEXTOS, ...snap.data() };
-          }
-          
-          // Cargar imagen desde Firestore
-          const heroRef = doc(db, 'configuracion', 'hero');
-          const heroSnap = await getDoc(heroRef);
-          if (heroSnap && heroSnap.exists() && heroSnap.data().imageUrl) {
-            loadedImage = heroSnap.data().imageUrl;
-            // Guardar en localStorage para próximas cargas
-            localStorage.setItem('verzing_hero_image', loadedImage);
-          }
-          
-          // Cargar configuración de barra de anuncios desde Firestore
-          const announcementRef = doc(db, 'configuracion', 'announcement_bar');
-          const announcementSnap = await getDoc(announcementRef);
-          if (announcementSnap && announcementSnap.exists()) {
-            setAnnouncementConfig({ ...DEFAULT_ANNOUNCEMENT, ...announcementSnap.data() });
-          }
-        }
-        
-        // Esperar el delay mínimo antes de mostrar
-        await minDelay;
-        
-        setCmsTextos(loadedTextos);
-        setHeroImage(loadedImage);
-      } catch (err) {
-        console.error('Error loading hero data:', err);
-        await minDelay;
-        setCmsTextos(DEFAULT_TEXTOS);
-        setHeroImage(DEFAULT_HERO_IMAGE);
-      } finally {
-        setIsLoadingHero(false);
-      }
-    };
-    loadHeroData();
-  }, [usingFirestore]);
+    let alive = true;
+    if (!usingFirestore) {
+      setCmsTextos((t) => t || DEFAULT_TEXTOS);
+      setHeroImage((img) => img || DEFAULT_HERO_IMAGE);
+      setIsLoadingHero(false);
+      return;
+    }
+    getDoc(doc(db, 'configuracion', 'textos_web'))
+      .then((snap) => {
+        if (!alive) return;
+        const data = snap.exists() ? { ...DEFAULT_TEXTOS, ...snap.data() } : DEFAULT_TEXTOS;
+        setCmsTextos(data);
+        // Copia liviana para la próxima visita (sin imágenes pesadas)
+        try {
+          const { designImage, ...light } = data;
+          localStorage.setItem('verzing_textos_cache', JSON.stringify({ ...light, designImage: String(designImage || '').startsWith('data:') ? '' : designImage }));
+        } catch { /* sin espacio */ }
+      })
+      .catch((err) => { console.error('Error cargando textos:', err); if (alive) setCmsTextos((t) => t || DEFAULT_TEXTOS); });
+
+    getDoc(doc(db, 'configuracion', 'hero'))
+      .then((snap) => {
+        if (!alive) return;
+        const url = snap.exists() && snap.data().imageUrl ? snap.data().imageUrl : DEFAULT_HERO_IMAGE;
+        setHeroImage(url);
+        try { localStorage.setItem('verzing_hero_image', url); } catch { /* sin espacio */ }
+      })
+      .catch((err) => { console.error('Error cargando portada:', err); if (alive) setHeroImage((img) => img || DEFAULT_HERO_IMAGE); })
+      .finally(() => alive && setIsLoadingHero(false));
+
+    getDoc(doc(db, 'configuracion', 'announcement_bar'))
+      .then((snap) => { if (alive && snap.exists()) setAnnouncementConfig({ ...DEFAULT_ANNOUNCEMENT, ...snap.data() }); })
+      .catch((err) => console.error('Error cargando anuncio:', err));
+
+    return () => { alive = false; };
+  }, [usingFirestore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Función para actualizar heroImage desde AdminPanel usando FileReader
   const handleUpdateHero = async (file) => {
@@ -1977,6 +1794,13 @@ export default function App() {
         return;
       }
       const role = isAdminEmail(fbUser.email) && fbUser.emailVerified ? 'admin' : 'user';
+      // Correo de admin sin verificar: se envía (una vez por sesión) el correo de verificación
+      if (isAdminEmail(fbUser.email) && !fbUser.emailVerified && !sessionStorage.getItem('verzing_verify_sent')) {
+        sessionStorage.setItem('verzing_verify_sent', '1');
+        sendEmailVerification(fbUser)
+          .then(() => alert(`Para activar el panel de administrador, abre el correo de verificación que te enviamos a ${fbUser.email} y luego vuelve a iniciar sesión. O entra con "Continuar con Google" usando ese mismo correo.`))
+          .catch((err) => console.error('No se pudo enviar la verificación:', err));
+      }
       const displayName = saved?.displayName || fbUser.displayName || fbUser.email || '';
       localStorage.setItem('verzing_session', JSON.stringify({ ...(saved || {}), username: fbUser.uid, uid: fbUser.uid, email: fbUser.email || '', displayName, role }));
       setCurrentUser(displayName);
@@ -2021,15 +1845,21 @@ export default function App() {
       return;
     }
     setIsLoading(true);
-    const q = query(collection(db, 'productos'), orderBy('createdAt', 'desc'));
+    // Sin orderBy: Firestore esconde los documentos que no tienen ese campo
+    const q = query(collection(db, 'productos'));
+    const stamp = (p) => {
+      const v = p.createdAt || p.updatedAt;
+      if (v?.toMillis) return v.toMillis();
+      const t = v ? new Date(v).getTime() : NaN;
+      return Number.isFinite(t) ? t : Number(p.id) || 0;
+    };
     const unsub = onSnapshot(q, (snap) => {
       // Normalize data so Firestore doc ID always wins (over any id in the body)
       const docs = snap.docs.map(d => ({ ...d.data(), id: d.id }));
       // Deduplicate by ID just in case the snapshot contains duplicates
-      const unique = Array.from(new Map(docs.map(d => [String(d.id), d])).values());
+      const unique = Array.from(new Map(docs.map(d => [String(d.id), d])).values()).sort((a, b) => stamp(b) - stamp(a));
       if (unique.length !== docs.length) console.warn('onSnapshot: removed duplicate docs in snapshot');
       // Replace local state with authoritative Firestore data
-      console.log('onSnapshot: received', unique.length, 'productos');
       setProducts(unique);
       setIsLoading(false); // Datos listos, ocultar skeletons
     }, (err) => {
@@ -2334,7 +2164,7 @@ export default function App() {
     const cartHasCouponItem = cart.some(item => item.hasCouponApplied);
     
     // Solo aplicar cupón si: tiene cupón, no es promo, no hay otro item con cupón, y se pidió aplicar
-    const isPromoProduct = product.isPromo && product.promoPrice;
+    const isPromoProduct = isPromoActive(product);
     const shouldApplyCoupon = applyCoupon && userProfile?.hasCoupon && !isPromoProduct && !cartHasCouponItem;
 
     const cartItem = {
@@ -2479,7 +2309,11 @@ export default function App() {
         topOffset={announcementVisible ? 32 : 0}
       />
 
-      <main className="pb-16 md:pb-0">
+      {activeTab === 'shop' && <ParticleField />}
+      {activeTab === 'shop' && <ChapterNav />}
+
+      <main className="relative z-[1] pb-16 md:pb-0">
+        <ErrorBoundary key={activeTab} onHome={() => navigate('shop')}>
         {activeTab === 'shop' && (
           <>
             <Hero cmsTextos={cmsTextos} heroImage={heroImage} brands={brandList} onShop={goToCatalog} />
@@ -2494,19 +2328,18 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'about' && (
-          <div className="paper pt-16 md:pt-20">
-            <AboutUs cmsTextos={cmsTextos} />
-          </div>
-        )}
+        {activeTab === 'about' && <AboutUs cmsTextos={cmsTextos} />}
 
         {activeTab === 'sizes' && (
-          <section className="paper pt-24 pb-20 px-4 sm:px-6">
-            <div className="max-w-7xl mx-auto text-left">
-              <SizeGuide onBack={() => navigate('shop')} />
-            </div>
-          </section>
+          <SizeGuide
+            onBack={() => navigate('shop')}
+            onShopSize={(size) => {
+              try { localStorage.setItem('verzing_my_size', size); } catch { /* */ }
+              goToCatalog();
+            }}
+          />
         )}
+        </ErrorBoundary>
       </main>
 
       {activeTab !== 'admin' && <Footer onNavigate={navigate} />}
@@ -2526,7 +2359,7 @@ export default function App() {
       )}
 
       {/* Modales heredados (fondo claro) */}
-      <div className="text-neutral-900">
+      <div className="text-neutral-900 legacy-ui">
         <CartDrawer
           isOpen={isCartOpen}
           onClose={() => setIsCartOpen(false)}

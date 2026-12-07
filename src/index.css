@@ -28,8 +28,9 @@
 
   body {
     background-color: var(--color-ink);
-    color: #F5F5F5;
+    color: var(--color-white);
     font-family: var(--font-sans);
+    transition: background-color 0.3s ease;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -217,7 +218,7 @@
 /* Scrollbar discreto en oscuro */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--color-ink); }
-::-webkit-scrollbar-thumb { background: #2E2E2E; border-radius: 10px; }
+::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 10px; }
 ::-webkit-scrollbar-thumb:hover { background: #444; }
 
 /* Zonas claras heredadas (admin, guía de tallas, nosotros, modales) */
@@ -227,3 +228,52 @@
 }
 .paper ::-webkit-scrollbar-track { background: #FAFAF9; }
 .paper ::-webkit-scrollbar-thumb { background: #DDD; }
+
+
+/* ==========================================================================
+   MODO CLARO: se invierten blanco/negro y las superficies.
+   Las utilidades de Tailwind usan variables, así que todo cambia de una vez.
+   ========================================================================== */
+html[data-theme="light"] {
+  --color-ink: #F6F4F1;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #ECE8E2;
+  --color-line: #DDD8D0;
+  --color-muted: #6B665F;
+  --color-white: #141414;   /* el "texto claro" pasa a ser oscuro */
+  --color-black: #FAFAFA;
+  --color-brand-light: #C9581B;
+}
+/* Dentro de lo que es naranja, verde, fotos o zonas claras heredadas, los colores originales se mantienen */
+html[data-theme="light"] :is(.bg-brand, .bg-brand-dark, .from-brand, .bg-emerald-500, .bg-\[\#25D366\], .keep-colors, .paper, .legacy-ui) {
+  --color-white: #fff;
+  --color-black: #000;
+}
+html[data-theme="light"] .intro { background: var(--color-ink); }
+html[data-theme="light"] .shine::after { opacity: 0.6; }
+
+/* Transición de tema: círculo que se expande (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+html.theme-switching * { transition: none !important; }
+
+/* Campo de partículas detrás de la portada */
+.vz-field {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+.vz-above { position: relative; z-index: 1; }
+
+/* Puntos de capítulos (lado derecho, escritorio) */
+.chapters a .dot { transition: transform 0.3s ease, background-color 0.3s ease; }
+.chapters a[aria-current="true"] .dot { transform: scale(1.6); background-color: var(--color-brand); }
+.chapters a .label { opacity: 0; transform: translateX(6px); transition: opacity 0.25s ease, transform 0.25s ease; }
+.chapters a:hover .label, .chapters a[aria-current="true"] .label { opacity: 1; transform: none; }

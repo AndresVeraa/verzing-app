@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ShoppingBag, Search, User, LogIn, LogOut, Home, Ruler, Info, Menu, X, Instagram, MessageCircle, Gift, LayoutDashboard } from 'lucide-react';
-import { LOGO_SRC, INSTAGRAM_URL, whatsappLink } from './shared';
+import { INSTAGRAM_URL, whatsappLink } from './shared';
+import { useTheme, logoFor } from './theme';
+import ThemeToggle from './ThemeToggle';
 
 const NAV = [
   { id: 'shop', label: 'Tienda', icon: Home },
@@ -38,6 +40,7 @@ export default function Navbar({
   currentUser, userRole, onOpenLogin, onLogout, onOpenProfile, userProfile, topOffset = 0,
 }) {
   const [scrolled, setScrolled] = useState(false);
+  const theme = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -62,7 +65,7 @@ export default function Navbar({
       >
         <div className="max-w-7xl mx-auto h-16 md:h-20 px-4 sm:px-6 flex items-center gap-4">
           <button onClick={() => go('shop')} className="shrink-0 group" aria-label="Verzing, ir al inicio">
-            <img src={LOGO_SRC} alt="Verzing.co" className="h-7 md:h-9 w-auto transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-1" />
+            <img src={logoFor(theme)} alt="Verzing.co" className="h-7 md:h-9 w-auto transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-1" />
           </button>
 
           {/* Escritorio */}
@@ -89,6 +92,7 @@ export default function Navbar({
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
+            <ThemeToggle />
             <button onClick={onOpenSearch} aria-label="Buscar" className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors">
               <Search size={20} />
             </button>
@@ -147,7 +151,7 @@ export default function Navbar({
         <div className="absolute inset-0 bg-black/70" onClick={() => setMenuOpen(false)} />
         <div className={`absolute bottom-0 inset-x-0 bg-surface rounded-t-3xl border-t border-line p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] transition-transform duration-300 ${menuOpen ? 'translate-y-0' : 'translate-y-full'}`}>
           <div className="flex items-center justify-between mb-4">
-            <img src={LOGO_SRC} alt="Verzing.co" className="h-6" />
+            <img src={logoFor(theme)} alt="Verzing.co" className="h-6" />
             <button onClick={() => setMenuOpen(false)} aria-label="Cerrar menú" className="w-10 h-10 rounded-full bg-surface-2 flex items-center justify-center"><X size={18} /></button>
           </div>
           <div className="space-y-2">
