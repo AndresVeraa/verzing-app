@@ -121,11 +121,24 @@
   display: grid;
   place-items: center;
 }
-.intro.is-leaving { animation: intro-out 0.6s cubic-bezier(0.76, 0, 0.24, 1) forwards; }
+.intro.is-leaving { animation: intro-out 0.55s cubic-bezier(0.76, 0, 0.24, 1) 0.32s forwards; }
+/* Salida brutal: un panel naranja sube de golpe y luego todo se va hacia arriba */
+.intro__flash {
+  position: absolute;
+  inset: 0;
+  background: var(--color-brand);
+  transform: translateY(101%);
+  pointer-events: none;
+}
+.intro.is-leaving .intro__flash { animation: intro-flash 0.4s cubic-bezier(0.7, 0, 0.3, 1) forwards; }
+@keyframes intro-flash { to { transform: translateY(0); } }
 .intro__logo {
   width: min(70vw, 420px);
   height: auto;
   will-change: clip-path, transform, filter;
+  /* Entrada: el logo se pinta de izquierda a derecha y se enciende el brillo naranja */
+  clip-path: inset(0 100% 0 0);
+  animation: intro-wipe 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards;
 }
 .intro__run {
   position: absolute;

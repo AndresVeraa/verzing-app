@@ -33,6 +33,8 @@ export default function IntroSplash({ onDone }) {
   // onDone llega como función nueva en cada render: se guarda aparte para no reiniciar la animación
   const doneRef = useRef(onDone);
   useEffect(() => { doneRef.current = onDone; }, [onDone]);
+  // Cuánto lleva la animación del logo que empezó en index.html (para continuarla sin saltos)
+  const [bootElapsed] = useState(() => Math.round(performance.now()));
   const runnerSize = typeof window !== 'undefined' ? Math.round(Math.min(200, Math.max(110, window.innerWidth * 0.26))) : 150;
 
   useEffect(() => {
@@ -49,8 +51,11 @@ export default function IntroSplash({ onDone }) {
     const run = runRef.current;
     const timers = [];
     const anims = [];
-    const START = 550; // el logo se ve solo un momento antes de que pasen
-    const DURATION = 1050; // cruce de la pantalla
+    // Total ≈ 4 s: 1,3 s el logo se pinta con brillo, 1,8 s de carrera y 0,9 s de salida brutal.
+    // Los tiempos cuentan desde que abrió la página (el logo empezó a pintarse en index.html).
+    const elapsed = Math.round(performance.now());
+    const START = Math.max(250, 1300 - elapsed); // los zapatos salen cuando el logo ya está completo
+    const DURATION = 1800; // cruce de la pantalla
     const W = window.innerWidth;
     const x0 = -runnerSize * 1.2;
     const x1 = W + runnerSize * 2.6; // también salen las líneas de velocidad
@@ -71,11 +76,11 @@ export default function IntroSplash({ onDone }) {
           { clipPath: 'inset(0 0 0 0%)', transform: 'translateX(0) skewX(0deg)', filter: 'blur(0px)' },
           { clipPath: 'inset(0 0 0 100%)', transform: 'translateX(18px) skewX(-8deg)', filter: 'blur(2px)' },
         ],
-        { duration: t1 - t0, delay: START + t0, easing: 'linear', fill: 'both' }
+        { duration: t1 - t0, delay: START + t0, easing: 'linear', fill: 'forwards' }
       ));
     }
-    timers.push(setTimeout(() => setLeaving(true), START + DURATION - 150));
-    timers.push(setTimeout(() => setShow(false), START + DURATION + 450));
+    timers.push(setTimeout(() => setLeaving(true), START + DURATION));
+    timers.push(setTimeout(() => setShow(false), START + DURATION + 900));
     return () => {
       timers.forEach(clearTimeout);
       anims.forEach((a) => a.cancel());
@@ -85,7 +90,9 @@ export default function IntroSplash({ onDone }) {
   if (!show) return null;
   return (
     <div className={`intro ${leaving ? 'is-leaving' : ''}`} onClick={() => setShow(false)} aria-hidden="true">
-      <img ref={logoRef} src={logoFor(theme)} alt="" className="intro__logo" />
+      <img ref={logoRef} src={logoFor(theme)} alt="" className="intro__logo" style={{ animationDelay: `${150 - bootElapsed}ms` }} />
+      <span className="intro__bar" style={{ animationDelay: `${200 - bootElapsed}ms` }} />
+      <span className="intro__flash" />
       <div ref={runRef} className="intro__run">
         <RunningSneakers size={runnerSize} />
       </div>
