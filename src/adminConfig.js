@@ -6,7 +6,7 @@
 //
 // La lista de aquí sólo muestra el panel admin; la seguridad real la ponen las reglas.
 export const ADMIN_EMAILS = [
-  // 'tucorreo@ejemplo.com',
+  'osmarandresvera2001@gmail.com',
 ];
 
 export const isAdminEmail = (email) =>

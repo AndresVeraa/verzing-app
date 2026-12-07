@@ -8,10 +8,10 @@ service firebase.storage {
     // Debe ser LA MISMA lista que ADMIN_EMAILS en src/adminConfig.js (en minúsculas).
     function isAdmin() {
       return request.auth != null
+        && request.auth.token.email_verified == true
         && request.auth.token.email != null
         && request.auth.token.email.lower() in [
-          // 'tucorreo@ejemplo.com',
-          'reemplaza-con-tu-correo@verzing.invalid'
+          'osmarandresvera2001@gmail.com'
         ];
     }
 
@@ -31,13 +31,6 @@ service firebase.storage {
     match /config/{file} {
       allow read: if true;
       allow create, update: if isAdmin() && isImage(5);
-      allow delete: if isAdmin();
-    }
-
-    // Modelos 3D (.glb) para el visor
-    match /modelos/{file} {
-      allow read: if true;
-      allow create, update: if isAdmin() && request.resource.size < 30 * 1024 * 1024;
       allow delete: if isAdmin();
     }
 

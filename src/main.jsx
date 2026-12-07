@@ -28,19 +28,16 @@ function showErrorOverlay(title, details) {
   }
 }
 
-window.addEventListener('error', (e) => {
-  try { e.preventDefault(); } catch (er) {}
-  showErrorOverlay('Runtime Error', (e.error && (e.error.stack || e.error.message)) || e.message || String(e));
-  // eslint-disable-next-line no-console
-  console.error(e.error || e.message || e);
-});
-window.addEventListener('unhandledrejection', (e) => {
-  try { e.preventDefault(); } catch (er) {}
-  const reason = e.reason || (e.detail && e.detail.reason) || e;
-  showErrorOverlay('Unhandled Rejection', (reason && (reason.stack || reason.message)) || String(reason));
-  // eslint-disable-next-line no-console
-  console.error(reason);
-});
+// La pantalla de errores técnicos es solo para desarrollo: al cliente no se le tapa la tienda
+if (import.meta.env.DEV) {
+  window.addEventListener('error', (e) => {
+    showErrorOverlay('Runtime Error', (e.error && (e.error.stack || e.error.message)) || e.message || String(e));
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const reason = e.reason || e;
+    showErrorOverlay('Unhandled Rejection', (reason && (reason.stack || reason.message)) || String(reason));
+  });
+}
 
 // Import the app after overlay is ready so we can capture module errors
 import('./App.jsx').then(({ default: App }) => {
@@ -50,7 +47,8 @@ import('./App.jsx').then(({ default: App }) => {
     </React.StrictMode>,
   );
 }).catch(err => {
-  showErrorOverlay('Failed to load app', err && (err.stack || err.message) || String(err));
+  if (import.meta.env.DEV) showErrorOverlay('Failed to load app', err && (err.stack || err.message) || String(err));
+  else document.getElementById('root').innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0A0A0A;color:#fff;font-family:system-ui,sans-serif"><div><p style="font-weight:800;font-size:20px;margin:0 0 8px">No pudimos cargar la tienda</p><p style="color:#9A9A9A;margin:0 0 16px">Revisa tu conexión e inténtalo de nuevo.</p><button onclick="location.reload()" style="background:#E46824;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700">Recargar</button></div></div>';
   // eslint-disable-next-line no-console
   console.error('Failed to import App:', err);
 });

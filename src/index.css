@@ -1,122 +1,229 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800;900&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* ==========================================================================
+   VERZING — identidad visual (oscuro como el logo: negro, blanco y naranja)
+   ========================================================================== */
+@theme {
+  --color-brand: #E46824;        /* naranja del logo */
+  --color-brand-light: #F2874A;
+  --color-brand-dark: #B94F15;
+  --color-ink: #0A0A0A;          /* fondo principal */
+  --color-surface: #141414;      /* tarjetas */
+  --color-surface-2: #1E1E1E;    /* tarjetas elevadas / inputs */
+  --color-line: #2A2A2A;         /* bordes */
+  --color-muted: #9A9A9A;        /* texto secundario (contraste AA sobre ink) */
 
-:root {
-  --bg-primary: #FDFCFB;
-  --text-main: #1A1A1A;
-  --accent: #D97706;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
+
+  --animate-marquee: marquee 30s linear infinite;
+  --animate-pop: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    /* Evita el salto visual al abrir modales en navegadores de escritorio */
-    margin-right: calc(100vw - 100%);
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    /* Aquí forzamos el color de fondo y texto base si Tailwind aún no procesa los colores personalizados */
-    background-color: #FDFCFB;
-    color: #1A1A1A;
-    @apply antialiased;
-    font-family: 'Inter', sans-serif;
-    text-rendering: optimizeLegibility;
+    background-color: var(--color-ink);
+    color: #F5F5F5;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
-  /* Color de selección personalizado para la marca */
   ::selection {
-    background-color: #fef3c7; /* Ámbar muy claro */
-    color: #92400e; /* Ámbar oscuro */
+    background-color: var(--color-brand);
+    color: #fff;
   }
+
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  #catalog { scroll-margin-top: 80px; }
 }
 
 @layer components {
-  /* Efecto de texto con borde para títulos Hero (Estilo Streetwear) */
-  .border-text {
-    -webkit-text-stroke: 1px #1A1A1A;
+  /* Títulos con la tipografía de la marca (itálica, pesada, condensada) */
+  .font-display {
+    font-family: var(--font-display);
+    font-stretch: 112%;
+    font-style: italic;
+    letter-spacing: -0.02em;
+  }
+
+  .text-outline {
+    -webkit-text-stroke: 1.5px currentColor;
     color: transparent;
-    @apply transition-all duration-700;
   }
 
-  /* Utilidad para ocultar scrollbars manteniendo el desplazamiento funcional */
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-  /* Contenedor base para las tarjetas de producto con suavizado de transformación */
-  .product-card-container {
-    @apply transition-all duration-500 ease-[cubic-bezier(0.23,1,0.32,1)];
-  }
-
-  /* Animación de entrada por capas (Fade-In + Slide-Up) */
-  .fade-up {
+  /* Aparición al hacer scroll (la activa useReveal) */
+  .reveal {
     opacity: 0;
-    animation: fadeUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transform: translateY(28px) scale(0.98);
+    transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: var(--reveal-delay, 0ms);
   }
-
-  /* Estilo base para botones premium de la marca */
-  .btn-verzing-base {
-    @apply relative overflow-hidden transition-all duration-300 active:scale-95;
-    background-color: #1A1A1A;
-    color: white;
-  }
-}
-
-@layer utilities {
-  /* Espaciado de letras refinado para títulos */
-  .tracking-tight-verzing {
-    letter-spacing: -0.05em;
-  }
-  
-  /* Máscara de gradiente para imágenes */
-  .mask-gradient {
-    mask-image: linear-gradient(to bottom, black 80%, transparent 100%);
-  }
-}
-
-/* Definición de Keyframes para animaciones de interfaz */
-@keyframes fadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
+  .reveal.is-visible {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
+  }
+
+  /* Brillo naranja que recorre un elemento */
+  .shine {
+    position: relative;
+    overflow: hidden;
+  }
+  .shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.8s ease;
+    pointer-events: none;
+  }
+  .shine:hover::after { transform: translateX(120%); }
+
+  /* Punto que vuela al carrito */
+  .fly-dot {
+    position: fixed;
+    z-index: 400;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: var(--color-brand);
+    box-shadow: 0 0 0 4px rgba(228, 104, 36, 0.25), 0 0 24px rgba(228, 104, 36, 0.8);
+    pointer-events: none;
   }
 }
 
-/* Ajustes específicos para Chart.js en contenedores responsivos */
-.chart-container {
-  position: relative;
-  width: 100%;
-  @apply transition-opacity duration-500;
+/* ---------- Intro con el logo ---------- */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: var(--color-ink);
+  display: grid;
+  place-items: center;
+  animation: intro-out 0.7s cubic-bezier(0.76, 0, 0.24, 1) 1.55s forwards;
+}
+.intro__logo {
+  width: min(70vw, 420px);
+  clip-path: inset(0 100% 0 0);
+  animation: intro-wipe 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards;
+  filter: drop-shadow(0 0 0 rgba(228, 104, 36, 0));
+}
+.intro__bar {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + min(12vw, 70px));
+  height: 3px;
+  width: min(40vw, 240px);
+  transform: translateX(-50%) scaleX(0);
+  transform-origin: left;
+  background: var(--color-brand);
+  border-radius: 9999px;
+  animation: intro-bar 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.2s forwards;
+}
+@keyframes intro-wipe {
+  to { clip-path: inset(0 0 0 0); filter: drop-shadow(0 0 28px rgba(228, 104, 36, 0.45)); }
+}
+@keyframes intro-bar {
+  60% { transform: translateX(-50%) scaleX(1); transform-origin: left; }
+  61% { transform-origin: right; }
+  100% { transform: translateX(-50%) scaleX(0); transform-origin: right; }
+}
+@keyframes intro-out {
+  to { clip-path: inset(0 0 100% 0); visibility: hidden; }
 }
 
-/* Personalización del scrollbar global (Minimalista) */
-::-webkit-scrollbar {
-  width: 6px;
+/* ---------- Entrada del hero ---------- */
+.hero-line {
+  transform: translateY(105%);
+  animation: line-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fade-in-up {
+  opacity: 0;
+  animation: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.hero-zoom { animation: hero-zoom 1.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes line-up { to { transform: translateY(0); } }
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hero-zoom {
+  from { transform: scale(1.15); filter: saturate(0.4); }
+  to { transform: scale(1); filter: none; }
 }
 
-::-webkit-scrollbar-track {
-  background: #FDFCFB;
+/* ---------- Ficha de producto ---------- */
+.sheet-fade { animation: sheet-fade 0.3s ease both; }
+.sheet-up { animation: sheet-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes sheet-fade { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes shake {
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
 }
 
-::-webkit-scrollbar-thumb {
-  background: #E5E5E5;
-  border-radius: 10px;
+/* Mientras corre la intro, la portada espera para animarse después */
+.pre-intro .hero-line,
+.pre-intro .fade-in-up,
+.pre-intro .hero-zoom { animation-play-state: paused; }
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-14px) rotate(-3deg); }
+}
+.animate-float { animation: float 6s ease-in-out infinite; }
+
+/* Respeta a quien pidió menos movimiento */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal, .fade-in-up { opacity: 1; transform: none; }
+  .hero-line { transform: none; }
+  .intro { display: none; }
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #D1D1D1;
+/* Scrollbar discreto en oscuro */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--color-ink); }
+::-webkit-scrollbar-thumb { background: #2E2E2E; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: #444; }
+
+/* Zonas claras heredadas (admin, guía de tallas, nosotros, modales) */
+.paper {
+  background-color: #FAFAF9;
+  color: #1A1A1A;
 }
+.paper ::-webkit-scrollbar-track { background: #FAFAF9; }
+.paper ::-webkit-scrollbar-thumb { background: #DDD; }

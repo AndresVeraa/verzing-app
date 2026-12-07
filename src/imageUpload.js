@@ -1,6 +1,6 @@
 // Subida de imágenes a Firebase Storage.
 // Cada foto se redimensiona en el navegador antes de subirla:
-//   - foto grande: máx. 1600 px, WebP  (para el visor 3D / 360°)
+//   - foto grande: máx. 1600 px, WebP  (para la galería del producto)
 //   - miniatura:   máx. 480 px,  WebP  (para el catálogo: ~20-40 KB)
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { storage } from './firebase';

@@ -2,102 +2,65 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // ============================================
-    // FUNCIONES AUXILIARES
-    // ============================================
-    
-    // Verifica si el usuario está autenticado
+
     function isAuthenticated() {
       return request.auth != null;
     }
-    
-    // Verifica si el usuario es el propietario del documento
+
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
-    
-    // Verifica si el usuario tiene rol de admin (custom claim)
-    // Nota: Debes configurar custom claims en Firebase Admin SDK
+
+    // Administrador = cuenta de Firebase con correo verificado en esta lista.
+    // Debe ser LA MISMA lista que ADMIN_EMAILS en src/adminConfig.js y storage.rules.
     function isAdmin() {
-      return isAuthenticated() && 
-             request.auth.token.admin == true;
+      return isAuthenticated()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in [
+          'osmarandresvera2001@gmail.com'
+        ];
     }
-    
-    // Verifica campos requeridos en el documento
-    function hasRequiredFields(fields) {
-      return request.resource.data.keys().hasAll(fields);
-    }
-    
-    // ============================================
-    // COLECCIÓN: productos
-    // - Lectura: Pública (todos pueden ver el catálogo)
-    // - Escritura: Solo usuarios autenticados (temporalmente)
-    //   IMPORTANTE: En producción, cambiar a isAdmin()
-    // ============================================
+
+    // Catálogo: todos lo ven, solo el admin lo cambia.
     match /productos/{productId} {
-      // Cualquiera puede leer productos (catálogo público)
       allow read: if true;
-      
-      // Solo usuarios autenticados pueden crear/editar/eliminar
-      // TODO: Implementar custom claims para admin y usar isAdmin()
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
-      allow delete: if isAuthenticated();
-      
-      // Validación de datos para productos (opcional pero recomendado)
-      // allow create: if isAuthenticated() 
-      //   && hasRequiredFields(['name', 'brand', 'price'])
-      //   && request.resource.data.price is number
-      //   && request.resource.data.price > 0;
+      allow create, update: if isAdmin()
+        && request.resource.data.name is string
+        && request.resource.data.price is number
+        && request.resource.data.price > 0;
+      allow delete: if isAdmin();
     }
-    
-    // ============================================
-    // COLECCIÓN: users (perfiles de usuario)
-    // - Lectura: Solo el propio usuario
-    // - Escritura: Solo el propio usuario
-    // ============================================
+
+    // Textos, foto principal y barra de anuncios: todos los ven, solo el admin los cambia.
+    match /configuracion/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Perfil de cada cliente: solo el dueño.
+    // El cupón se puede activar una sola vez (con la encuesta) y no se puede reactivar después de usarlo.
     match /users/{userId} {
-      // Solo el usuario puede leer su propio perfil
-      allow read: if isOwner(userId);
-      
-      // Solo el usuario puede crear/actualizar su perfil
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
-      
-      // Nadie puede eliminar perfiles (protección de datos)
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.get('hasCoupon', false) == false;
+      allow update: if isOwner(userId)
+        && (
+          request.resource.data.get('hasCoupon', false) == false
+          || resource.data.get('hasCoupon', false) == true
+          || (resource.data.get('couponUsedAt', null) == null
+              && resource.data.get('surveyCompletedAt', null) == null)
+        );
       allow delete: if false;
     }
-    
-    // ============================================
-    // COLECCIÓN: configuracion (CMS settings)
-    // - Lectura: Pública (hero, textos, anuncios)
-    // - Escritura: Solo usuarios autenticados (admin)
-    // ============================================
-    match /configuracion/{configId} {
-      // Cualquiera puede leer la configuración pública
-      allow read: if true;
-      
-      // Solo usuarios autenticados pueden modificar
-      // TODO: Implementar custom claims para admin y usar isAdmin()
-      allow write: if isAuthenticated();
-    }
-    
-    // ============================================
-    // COLECCIÓN: surveyResponses (opcional - respuestas de encuestas)
-    // Si guardas respuestas de encuestas por separado
-    // ============================================
+
     match /surveyResponses/{responseId} {
-      allow read: if isAuthenticated() && 
-                    resource.data.userId == request.auth.uid;
-      allow create: if isAuthenticated() && 
-                     request.resource.data.userId == request.auth.uid;
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if false;
     }
-    
-    // ============================================
-    // REGLA POR DEFECTO: Denegar todo lo demás
-    // ============================================
+
+    // Todo lo demás: cerrado.
     match /{document=**} {
       allow read, write: if false;
     }
