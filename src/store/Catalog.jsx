@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, SlidersHorizontal, X, ArrowUpDown } from 'lucide-react';
+import { SneakerLoader } from './Sneaker';
 import { coverOf, imagesOf, money, isPromoActive, discountPct, priceOf, normalize, sizesOf, useReveal } from './shared';
 
 const GENDERS = ['Todos', 'Hombre', 'Dama', 'Unisex', 'Niños'];
@@ -72,6 +73,15 @@ export function ProductCard({ product, onOpen, index = 0 }) {
             <span className={`font-black text-base sm:text-lg ${promo ? 'text-brand' : 'text-white'}`}>{money(priceOf(product))}</span>
             {promo && <span className="text-xs text-muted line-through">{money(product.price)}</span>}
           </div>
+          {/* Tallas disponibles, como en la etiqueta de una caja de zapatos */}
+          {!soldOut && sizesOf(product).length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1" aria-label={`Tallas: ${sizesOf(product).join(', ')}`}>
+              {[...sizesOf(product)].sort((a, b) => parseFloat(a) - parseFloat(b)).slice(0, 5).map((s) => (
+                <span key={s} className="min-w-7 h-6 px-1.5 rounded-md border border-line text-[11px] font-semibold text-white/70 flex items-center justify-center">{s}</span>
+              ))}
+              {sizesOf(product).length > 5 && <span className="h-6 px-1.5 text-[11px] font-semibold text-muted flex items-center">+{sizesOf(product).length - 5}</span>}
+            </div>
+          )}
         </div>
       </button>
     </article>
@@ -104,14 +114,15 @@ function Chip({ active, onClick, children, count }) {
 // ---------------------------------------------------------------------------
 // Catálogo con buscador, filtros y orden
 // ---------------------------------------------------------------------------
-export default function Catalog({ products, isLoading, onOpenProduct, searchFocusSignal }) {
+export default function Catalog({ products, isLoading, onOpenProduct, searchFocusSignal, preset }) {
+  // preset: filtro elegido desde la portada (Hombre, Dama, Ofertas, una marca…)
   const [q, setQ] = useState('');
-  const [gender, setGender] = useState('Todos');
-  const [brand, setBrand] = useState('Todas');
+  const [gender, setGender] = useState(preset?.gender || 'Todos');
+  const [brand, setBrand] = useState(preset?.brand || 'Todas');
   const [size, setSize] = useState(() => {
     try { return localStorage.getItem('verzing_my_size') || ''; } catch { return ''; }
   });
-  const [sort, setSort] = useState('new');
+  const [sort, setSort] = useState(preset?.promo ? 'promo' : 'new');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const searchRef = useRef(null);
 
@@ -275,6 +286,7 @@ export default function Catalog({ products, isLoading, onOpenProduct, searchFocu
               </div>
             )}
 
+            {isLoading && <SneakerLoader label="Trayendo los modelos…" />}
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-3 sm:gap-x-5 gap-y-8">
               {isLoading
                 ? [...Array(6)].map((_, i) => <CardSkeleton key={i} />)

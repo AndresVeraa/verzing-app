@@ -19,6 +19,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,100..125,800..900&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <link rel="preload" as="image" href="/verzing-logo.png" />
+    <style>html,body{margin:0;background:#0A0A0A}html[data-theme="light"],html[data-theme="light"] body{background:#F6F4F1}</style>
 
     <meta name="description" content="Sneakers Triple A en Colombia. Elige tu talla, pide por WhatsApp y recíbelos en casa." />
 
@@ -42,6 +43,19 @@
     <title>Verzing | Sneakers Triple A</title>
   </head>
   <body>
+    <!-- Logo al instante, antes de que cargue la app (la intro lo reemplaza sin que se note) -->
+    <div id="boot" style="position:fixed;inset:0;z-index:600;display:grid;place-items:center;background:#0A0A0A">
+      <img src="/verzing-logo.png" alt="Verzing" style="width:min(70vw,420px);height:auto" />
+    </div>
+    <script>
+      try {
+        if (document.documentElement.dataset.theme === 'light') {
+          var b = document.getElementById('boot');
+          b.style.background = '#F6F4F1';
+          b.firstElementChild.src = '/verzing-logo-dark.png';
+        }
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

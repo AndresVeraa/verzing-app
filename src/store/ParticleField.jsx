@@ -224,7 +224,7 @@ export function ChapterNav() {
   }, []);
 
   return (
-    <nav className="chapters hidden lg:block fixed right-6 xl:right-10 top-1/2 -translate-y-1/2 z-30" aria-label="Secciones de la página">
+    <nav className="chapters hidden min-[1440px]:block fixed right-8 top-1/2 -translate-y-1/2 z-30" aria-label="Secciones de la página">
       <ul className="flex flex-col items-end gap-4">
         {present.map((c) => (
           <li key={c.id}>

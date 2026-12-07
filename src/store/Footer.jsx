@@ -2,11 +2,16 @@ import React from 'react';
 import { Instagram, MessageCircle, ArrowUp, Truck, ShieldCheck } from 'lucide-react';
 import { INSTAGRAM_URL, whatsappLink } from './shared';
 import { useTheme, logoFor } from './theme';
+import { RunningSneakers } from './Sneaker';
 
 export default function Footer({ onNavigate }) {
   const theme = useTheme();
   return (
     <footer id="contacto" className="relative z-[1] border-t border-line bg-surface/40 pb-24 md:pb-0">
+      {/* Un par de sneakers que recorre el borde del pie de página */}
+      <div aria-hidden className="pointer-events-none absolute -top-[42px] inset-x-0 h-[42px] overflow-hidden">
+        <div className="footer-runner absolute bottom-0"><RunningSneakers size={64} /></div>
+      </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-[1.3fr_1fr_1fr]">
         <div>
           <img src={logoFor(theme)} alt="Verzing.co" className="h-9 w-auto" />

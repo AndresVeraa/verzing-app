@@ -2224,6 +2224,12 @@ export default function App() {
     setActiveTab('shop');
     setTimeout(() => document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' }), 40);
   };
+  // Filtro elegido en la portada (Hombre, Dama, Ofertas, marca): reinicia el catálogo con ese filtro
+  const [catalogPreset, setCatalogPreset] = useState({ key: 0 });
+  const shopWithFilter = (preset) => {
+    setCatalogPreset((prev) => ({ ...preset, key: prev.key + 1 }));
+    goToCatalog();
+  };
   const openSearch = () => {
     setActiveTab('shop');
     setSearchSignal((n) => n + 1);
@@ -2260,8 +2266,13 @@ export default function App() {
   }), [cart, products, isLoading]);
 
   const brandList = useMemo(() => {
-    const set = new Set(products.map((p) => String(p.brand || '').trim()).filter(Boolean));
-    return [...set];
+    // Marcas ordenadas por cantidad de modelos (las más fuertes primero)
+    const counts = new Map();
+    products.forEach((p) => {
+      const b = String(p.brand || '').trim();
+      if (b) counts.set(b, (counts.get(b) || 0) + 1);
+    });
+    return [...counts.entries()].sort((x, y) => y[1] - x[1]).map(([b]) => b);
   }, [products]);
 
   return (
@@ -2316,9 +2327,9 @@ export default function App() {
         <ErrorBoundary key={activeTab} onHome={() => navigate('shop')}>
         {activeTab === 'shop' && (
           <>
-            <Hero cmsTextos={cmsTextos} heroImage={heroImage} brands={brandList} onShop={goToCatalog} />
+            <Hero cmsTextos={cmsTextos} heroImage={heroImage} brands={brandList} onShop={goToCatalog} products={products} isLoading={isLoading} onOpenProduct={openProduct} onShopFilter={shopWithFilter} />
             <PromoStrip products={products} onOpenProduct={openProduct} />
-            <Catalog products={products} isLoading={isLoading} onOpenProduct={openProduct} searchFocusSignal={searchSignal} />
+            <Catalog key={catalogPreset.key} preset={catalogPreset} products={products} isLoading={isLoading} onOpenProduct={openProduct} searchFocusSignal={searchSignal} />
           </>
         )}
 

@@ -47,6 +47,7 @@ import('./App.jsx').then(({ default: App }) => {
     </React.StrictMode>,
   );
 }).catch(err => {
+  document.getElementById('boot')?.remove();
   if (import.meta.env.DEV) showErrorOverlay('Failed to load app', err && (err.stack || err.message) || String(err));
   else document.getElementById('root').innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0A0A0A;color:#fff;font-family:system-ui,sans-serif"><div><p style="font-weight:800;font-size:20px;margin:0 0 8px">No pudimos cargar la tienda</p><p style="color:#9A9A9A;margin:0 0 16px">Revisa tu conexión e inténtalo de nuevo.</p><button onclick="location.reload()" style="background:#E46824;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700">Recargar</button></div></div>';
   // eslint-disable-next-line no-console

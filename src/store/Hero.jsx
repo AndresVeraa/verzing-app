@@ -1,6 +1,83 @@
-import React from 'react';
-import { ArrowDown, MessageCircle, Truck, ShieldCheck, Zap } from 'lucide-react';
-import { whatsappLink } from './shared';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, MessageCircle, Truck, ShieldCheck, Zap, ArrowUpRight, Flame } from 'lucide-react';
+import { whatsappLink, imagesOf, isPromoActive, money, priceOf, discountPct } from './shared';
+import { SneakerLoader } from './Sneaker';
+
+/** Vitrina de la portada: los zapatos reales del catálogo van rotando solos. */
+function SneakerStage({ products, isLoading, heroImage, onOpenProduct }) {
+  const featured = useMemo(() => {
+    const ok = products.filter((p) => !p.soldOut && imagesOf(p).length);
+    // Primero las ofertas, luego los más nuevos
+    return [...ok].sort((a, b) => Number(isPromoActive(b)) - Number(isPromoActive(a))).slice(0, 6);
+  }, [products]);
+  const [idx, setIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const count = featured.length;
+  const current = count ? featured[idx % count] : null;
+
+  useEffect(() => {
+    if (count < 2 || paused) return;
+    const t = setInterval(() => setIdx((i) => (i + 1) % count), 3600);
+    return () => clearInterval(t);
+  }, [count, paused]);
+
+  const frame = 'relative aspect-[4/5] max-w-md mx-auto rounded-[2rem] overflow-hidden bg-surface border border-line shadow-[0_40px_120px_-30px_rgba(228,104,36,0.45)]';
+
+  if (!current) {
+    return (
+      <div className={frame}>
+        {isLoading || !heroImage ? (
+          <div className="w-full h-full grid place-items-center bg-surface-2"><SneakerLoader label="Preparando la vitrina…" /></div>
+        ) : (
+          <img src={heroImage} alt="Sneakers destacados de Verzing" className="w-full h-full object-cover hero-zoom" fetchPriority="high" />
+        )}
+      </div>
+    );
+  }
+
+  const promo = isPromoActive(current);
+  return (
+    <div onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <button onClick={() => onOpenProduct?.(current)} className={`${frame} block w-full text-left group`} aria-label={`Ver ${current.name}`}>
+        <img
+          key={current.id}
+          src={imagesOf(current)[0]}
+          alt={current.name}
+          className="absolute inset-0 w-full h-full object-cover stage-in group-hover:scale-105 transition-transform duration-700"
+          fetchPriority="high"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
+        <div className="absolute top-4 left-4 right-4 flex justify-between keep-colors">
+          <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur text-white text-xs font-bold uppercase tracking-wider">{String(current.brand || 'Verzing').trim()}</span>
+          {promo && <span className="px-3 py-1 rounded-full bg-brand text-white text-xs font-black flex items-center gap-1"><Flame size={12} /> -{discountPct(current)}%</span>}
+        </div>
+        <div key={`t${current.id}`} className="absolute bottom-0 inset-x-0 p-5 keep-colors stage-text">
+          <p className="text-white font-display font-black uppercase text-2xl leading-tight line-clamp-2">{current.name}</p>
+          <div className="mt-2 flex items-center justify-between">
+            <p className="text-white font-black text-xl">
+              {money(priceOf(current))}
+              {promo && <span className="ml-2 text-sm font-semibold text-white/60 line-through">{money(current.price)}</span>}
+            </p>
+            <span className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center group-hover:bg-brand group-hover:text-white transition-colors"><ArrowUpRight size={18} /></span>
+          </div>
+        </div>
+      </button>
+      {/* Barras de progreso / selector */}
+      {count > 1 && (
+        <div className="max-w-md mx-auto mt-4 flex gap-1.5">
+          {featured.map((p, i) => (
+            <button key={p.id} onClick={() => setIdx(i)} aria-label={`Ver ${p.name}`} className="flex-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
+              <span
+                key={i === idx % count ? `on-${idx}` : 'off'}
+                className={`block h-full bg-brand rounded-full ${i === idx % count ? (paused ? 'w-full' : 'stage-progress') : i < idx % count ? 'w-full' : 'w-0'}`}
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const DEFAULTS = {
   dropText: 'Drop 2026',
@@ -9,7 +86,7 @@ const DEFAULTS = {
 };
 
 /** Portada: el texto sale de inmediato (no espera a Firestore); sólo la foto tiene carga. */
-export default function Hero({ cmsTextos, heroImage, brands = [], onShop }) {
+export default function Hero({ cmsTextos, heroImage, brands = [], onShop, products = [], isLoading, onOpenProduct, onShopFilter }) {
   const t = { ...DEFAULTS, ...(cmsTextos || {}) };
   const lines = String(t.titleMain || DEFAULTS.titleMain).split('\n');
 
@@ -51,6 +128,25 @@ export default function Hero({ cmsTextos, heroImage, brands = [], onShop }) {
             </a>
           </div>
 
+          {/* Accesos rápidos al catálogo */}
+          <div className="mt-6 -mx-4 px-4 sm:mx-0 sm:px-0 flex sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar fade-in-up" style={{ animationDelay: '0.95s' }}>
+            <span className="shrink-0 text-xs font-bold uppercase tracking-widest text-muted mr-1">Explora</span>
+            {[
+              { label: 'Hombre', preset: { gender: 'Hombre' } },
+              { label: 'Dama', preset: { gender: 'Dama' } },
+              { label: '🔥 Ofertas', preset: { promo: true } },
+              ...brands.slice(0, 3).map((b) => ({ label: b, preset: { brand: b } })),
+            ].map((c) => (
+              <button
+                key={c.label}
+                onClick={() => onShopFilter?.(c.preset)}
+                className="shrink-0 h-9 px-4 rounded-full border border-line bg-surface/60 hover:border-brand hover:text-brand text-sm font-semibold transition-colors"
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+
           <ul className="mt-8 grid grid-cols-3 gap-3 max-w-md text-xs text-muted fade-in-up" style={{ animationDelay: '1s' }}>
             <li className="flex flex-col gap-1.5"><Truck size={18} className="text-brand" /> Envíos a toda Colombia</li>
             <li className="flex flex-col gap-1.5"><ShieldCheck size={18} className="text-brand" /> Calidad Triple A</li>
@@ -60,14 +156,7 @@ export default function Hero({ cmsTextos, heroImage, brands = [], onShop }) {
 
         {/* Foto del hero (editable desde el admin) */}
         <div className="relative fade-in-up" style={{ animationDelay: '0.4s' }}>
-          <div className="relative aspect-[4/5] max-w-md mx-auto rounded-[2rem] overflow-hidden bg-surface border border-line shadow-[0_40px_120px_-30px_rgba(228,104,36,0.45)]">
-            {heroImage ? (
-              <img src={heroImage} alt="Sneakers destacados de Verzing" className="w-full h-full object-cover hero-zoom" fetchPriority="high" />
-            ) : (
-              <div className="w-full h-full animate-pulse bg-surface-2" />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-          </div>
+          <SneakerStage products={products} isLoading={isLoading} heroImage={heroImage} onOpenProduct={onOpenProduct} />
           <div aria-hidden className="hidden md:block absolute -bottom-6 -left-6 w-28 h-28 rounded-3xl border-2 border-brand/60 animate-float" />
         </div>
       </div>
