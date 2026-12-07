@@ -31,6 +31,9 @@ import {
 import { db, firebaseConfigured, auth, loginWithEmail, registerWithEmail, loginWithGoogle, resetPassword, logout, updateUserProfile, onAuthStateChanged } from './firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, setDoc, deleteDoc, doc, serverTimestamp, getDoc, updateDoc } from 'firebase/firestore';
 import AboutUs from './AboutUs';
+import ShoeViewer360 from './ShoeViewer360';
+import { isAdminEmail } from './adminConfig';
+import { fileToPreviewDataUrl, uploadProductImages, uploadHeroImage, deleteStorageUrls, storageErrorMessage, isDataUrl } from './imageUpload';
 
 // Local size-guide assets
 import Tabladetallas from './assets/Tallas/Tabladetallas.jpeg';
@@ -101,6 +104,9 @@ const BRANDS = ['Todas', 'Nike', 'Adidas', 'Jordan', 'New Balance', 'On Cloud', 
 const STYLES = ['Todos', 'Streetwear', 'Retro', 'Limited', 'Deportivo', 'Casual', 'Para Salir'];
 const GENDERS = ['Todos', 'Hombre', 'Dama', 'Unisex', 'Niños'];
 const EURO_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45'];
+
+// Foto de portada liviana para listas (miniatura de Storage si existe)
+const coverOf = (p) => p?.thumb || (Array.isArray(p?.image) ? p.image[0] : p?.image);
 
 // --- CONTENIDO Y TEXTOS POR DEFECTO (CMS) ---
 const DEFAULT_TEXTOS = {
@@ -377,6 +383,20 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
           setError('Completa correo y contraseña');
           setLoading(false);
           return;
+        }
+        
+        // Verificar primero si es el admin (sistema local)
+        if (email.trim().toLowerCase() === 'admin' || email.trim().toLowerCase() === 'admin@verzing.local') {
+          const adminUser = await verifyUser('admin', password);
+          if (adminUser) {
+            onLogin(adminUser);
+            onClose();
+            return;
+          } else {
+            setError('Credenciales de administrador incorrectas');
+            setLoading(false);
+            return;
+          }
         }
         
         if (!validateEmail(email.trim())) {
@@ -1033,12 +1053,67 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
       setDesignData(cmsTextos || DEFAULT_TEXTOS);
     }, [cmsTextos]);
 
-    // Maneja la carga de múltiples archivos y los comprime usando compressImageFile
+    const [isSaving, setIsSaving] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState('');
+    const [migrationStatus, setMigrationStatus] = useState('');
+
+    // Productos que todavía guardan fotos como base64 dentro de Firestore
+    const imgsOf = (p) => (Array.isArray(p.image) ? p.image : (p.image ? [p.image] : []));
+    const pendingMigration = products.filter(p => imgsOf(p).some(isDataUrl));
+
+    // Pasa las fotos base64 de cada producto (y del hero) a Storage y deja sólo URLs en Firestore
+    const handleMigrateToStorage = async () => {
+      const list = [...pendingMigration];
+      if (!confirm(`Se subirán las fotos de ${list.length} productos a Firebase Storage y Firestore quedará sólo con los links. ¿Continuar?`)) return;
+      let ok = 0;
+      const failed = [];
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        setMigrationStatus(`Migrando ${i + 1}/${list.length}…`);
+        try {
+          const { image, thumb } = await uploadProductImages(String(p.id), imgsOf(p), {
+            currentThumb: p.thumb && !isDataUrl(p.thumb) ? p.thumb : null,
+          });
+          await updateProduct(p.id, { image, thumb: thumb || null });
+          ok++;
+        } catch (err) {
+          console.error('Migración falló en', p.id, err);
+          failed.push(p.name || p.id);
+          // Si Storage no está listo o no hay permiso, no tiene sentido seguir
+          if (['storage/unauthorized', 'storage/unknown', 'storage/bucket-not-found', 'storage/project-not-found'].includes(err?.code)) {
+            setMigrationStatus('');
+            alert(`❌ ${storageErrorMessage(err)}\n\nMigrados antes del error: ${ok}.`);
+            return;
+          }
+        }
+      }
+
+      // Hero de la portada
+      if (isDataUrl(heroImage)) {
+        try {
+          setMigrationStatus('Migrando portada…');
+          const url = await uploadHeroImage(heroImage);
+          await setDoc(doc(db, 'configuracion', 'hero'), { imageUrl: url, updatedAt: new Date().toISOString() }, { merge: true });
+          setHeroImage(url);
+          localStorage.setItem('verzing_hero_image', url);
+        } catch (err) {
+          console.error('Migración del hero falló', err);
+          failed.push('Imagen de portada');
+        }
+      }
+
+      setMigrationStatus('');
+      alert(failed.length
+        ? `Migrados: ${ok}. Fallaron ${failed.length}: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? '…' : ''}. Puedes volver a intentarlo.`
+        : `✅ Listo: ${ok} productos migrados a Storage.`);
+    };
+
+    // Vista previa de las fotos elegidas (redimensionadas a 1600px). Se suben a Storage al guardar.
     const handleFileChange = async (e) => {
       const files = Array.from(e.target.files || []);
       if (!files.length) return;
       try {
-        const urls = await Promise.all(files.map(f => compressImageFile(f, 1)));
+        const urls = await Promise.all(files.map(f => fileToPreviewDataUrl(f)));
         setFormData(prev => ({ ...prev, imagesDataUrls: [...(prev.imagesDataUrls || []), ...urls] }));
       } catch (err) {
         console.error('Error compressing images:', err);
@@ -1092,6 +1167,17 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
       setFormData(prev => ({ ...prev, imagesDataUrls: prev.imagesDataUrls.filter((_, i) => i !== index) }));
     };
 
+    // Reordenar fotos (el orden define el giro 360°)
+    const moveImage = (index, dir) => {
+      setFormData(prev => {
+        const imgs = [...prev.imagesDataUrls];
+        const to = index + dir;
+        if (to < 0 || to >= imgs.length) return prev;
+        [imgs[index], imgs[to]] = [imgs[to], imgs[index]];
+        return { ...prev, imagesDataUrls: imgs };
+      });
+    };
+
     const toggleSize = (size) => {
       setFormData(prev => ({
         ...prev,
@@ -1107,8 +1193,28 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
         alert("⚠️ Completa los campos obligatorios y sube al menos una imagen.");
         return;
       }
+      if (isSaving) return;
 
-      // 2. Crear un OBJETO ÚNICO (Evita usar productPayload y productToSave a la vez)
+      // 2. Subir las fotos nuevas a Firebase Storage (las que ya son URLs se conservan)
+      const productId = editingId ? String(editingId) : String(Date.now());
+      const previous = editingId ? products.find(p => String(p.id) === String(editingId)) : null;
+      let uploaded;
+      setIsSaving(true);
+      try {
+        uploaded = await uploadProductImages(productId, formData.imagesDataUrls, {
+          currentThumb: previous?.thumb || null,
+          onProgress: (done, total) => setUploadProgress(total ? `Subiendo fotos ${Math.min(done + 1, total)}/${total}…` : ''),
+        });
+      } catch (err) {
+        console.error('Error subiendo fotos:', err);
+        setIsSaving(false);
+        setUploadProgress('');
+        alert('❌ ' + storageErrorMessage(err));
+        return;
+      }
+      setUploadProgress('Guardando…');
+
+      // 3. Crear un OBJETO ÚNICO (Evita usar productPayload y productToSave a la vez)
       const finalProduct = {
         name: formData.name.trim(),
         brand: formData.brand || 'Nike',
@@ -1116,7 +1222,9 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
         vibe: formData.vibe || 'Streetwear',
         gender: formData.gender || 'Unisex',
         sizes: Array.isArray(formData.sizes) ? formData.sizes : [],
-        image: formData.imagesDataUrls,
+        image: uploaded.image,
+        thumb: uploaded.thumb || null,
+        model3d: (formData.model3d || '').trim() || null,
         isPromo: Boolean(formData.isPromo),
         promoPrice: formData.isPromo ? parseFloat(formData.promoPrice) : null,
         promoUntil: formData.isPromo ? formData.promoUntil : null,
@@ -1133,11 +1241,17 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
             String(p.id) === String(editingId) ? { ...finalProduct, id: editingId } : p
           ));
 
+          // Borrar de Storage las fotos que el admin quitó
+          const oldImgs = Array.isArray(previous?.image) ? previous.image : (previous?.image ? [previous.image] : []);
+          const removed = oldImgs.filter(u => !uploaded.image.includes(u));
+          if (previous?.thumb && previous.thumb !== uploaded.thumb) removed.push(previous.thumb);
+          deleteStorageUrls(removed);
+
           alert('✅ Producto actualizado correctamente');
         } else {
-          // MODO CREACIÓN
-          const newProduct = { ...finalProduct, id: Date.now() };
-          const created = await createProduct(newProduct);
+          // MODO CREACIÓN (el id es el mismo de la carpeta en Storage)
+          const newProduct = { ...finalProduct, id: productId };
+          await createProduct(newProduct);
 
           // Si Firestore no lo añade automáticamente, lo añadimos al estado local
           if (!usingFirestore) {
@@ -1158,6 +1272,9 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
       } catch (error) {
         console.error("Error crítico:", error);
         alert("❌ Error al procesar el producto");
+      } finally {
+        setIsSaving(false);
+        setUploadProgress('');
       }
     };
 
@@ -1172,6 +1289,7 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
       gender: p.gender || 'Unisex', 
       brand: p.brand || 'Nike',
       imagesDataUrls: imgs,
+      model3d: p.model3d || '',
       isPromo: !!p.isPromo,
       promoPrice: p.promoPrice || '',
       promoUntil: p.promoUntil || ''
@@ -1486,6 +1604,16 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
             <span className="hidden sm:inline">{isAdding ? '' : ' Modelo'}</span>
           </button>
 
+          {usingFirestore && pendingMigration.length > 0 && (
+            <button
+              onClick={handleMigrateToStorage}
+              disabled={Boolean(migrationStatus)}
+              className="bg-black text-white px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl sm:rounded-2xl text-[9px] sm:text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all disabled:opacity-60 disabled:cursor-wait"
+            >
+              {migrationStatus || `Migrar ${pendingMigration.length} productos a Storage`}
+            </button>
+          )}
+
           {usingFirestore && (
             <button
               onClick={async () => {
@@ -1593,7 +1721,11 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
 
               <div>
                 <label className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest mb-2 block">Fotos del Modelo</label>
-                <input 
+                <p className="text-[11px] text-neutral-500 mb-2 leading-snug">
+                  Con 1–7 fotos el cliente ve el par en modo <b>3D</b> (lo inclina y gira). Con <b>8 o más</b> se activa el <b>giro 360°</b>:
+                  tómalas caminando alrededor del zapato, misma distancia y fondo, y déjalas en orden con las flechas.
+                </p>
+                <input
                   type="file" 
                   accept="image/*" 
                   multiple
@@ -1606,6 +1738,15 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
                     {formData.imagesDataUrls.map((src, idx) => (
                       <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-lg sm:rounded-xl overflow-hidden border border-neutral-200">
                         <img src={src} alt={`Preview ${idx+1}`} className="w-full h-full object-cover" />
+                        <span className="absolute bottom-0.5 left-0.5 bg-black/70 text-white text-[9px] font-bold px-1 rounded">{idx + 1}</span>
+                        <div className="absolute bottom-0.5 right-0.5 flex gap-0.5">
+                          {idx > 0 && (
+                            <button type="button" onClick={() => moveImage(idx, -1)} aria-label="Mover antes" className="w-4 h-4 bg-white rounded-full shadow-sm text-[10px] leading-none font-black">‹</button>
+                          )}
+                          {idx < formData.imagesDataUrls.length - 1 && (
+                            <button type="button" onClick={() => moveImage(idx, 1)} aria-label="Mover después" className="w-4 h-4 bg-white rounded-full shadow-sm text-[10px] leading-none font-black">›</button>
+                          )}
+                        </div>
                         <button type="button" onClick={() => removeImageAt(idx)} className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 p-0.5 sm:p-1 bg-white rounded-full shadow-sm text-rose-500">
                           <Trash2 size={10} className="sm:hidden" />
                           <Trash2 size={12} className="hidden sm:block" />
@@ -1614,6 +1755,18 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
                     ))}
                   </div>
                 )}
+
+                <label className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest mt-4 mb-2 block">Modelo 3D (opcional)</label>
+                <input
+                  type="url"
+                  placeholder="https://…/zapato.glb"
+                  value={formData.model3d || ''}
+                  onChange={e => setFormData({ ...formData, model3d: e.target.value })}
+                  className="w-full bg-white px-4 sm:px-6 py-3 rounded-lg sm:rounded-xl border border-neutral-200 outline-none focus:border-amber-600 text-sm"
+                />
+                <p className="text-[11px] text-neutral-500 mt-1 leading-snug">
+                  Link a un archivo .glb (escaneo 3D). Si lo pones, el cliente ve el zapato en 3D real y en el celular puede verlo en su espacio (AR).
+                </p>
               </div>
 
               {/* Promo fields */}
@@ -1647,8 +1800,8 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
                   </div>
                 )}
 
-              <button type="submit" className="w-full bg-black text-white py-4 sm:py-5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest hover:bg-amber-600 transition-all">
-                Finalizar y Publicar
+              <button type="submit" disabled={isSaving} className="w-full bg-black text-white py-4 sm:py-5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest hover:bg-amber-600 transition-all disabled:opacity-60 disabled:cursor-wait">
+                {isSaving ? (uploadProgress || 'Guardando…') : 'Finalizar y Publicar'}
               </button>
             </div>
           </div>
@@ -1660,7 +1813,7 @@ const AdminPanel = ({ products, setProducts, onNotify, createProduct, updateProd
             <div key={p.id} className={`flex items-center justify-between p-3 sm:p-4 bg-neutral-50 rounded-xl sm:rounded-2xl hover:bg-white border border-transparent hover:border-neutral-100 transition-all group ${removingId && removingId.toString() === p.id.toString() ? 'animate-out fade-out slide-out-to-right duration-300' : ''}`}>
               <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
                 <div className="w-12 h-12 sm:w-16 sm:h-16 bg-white rounded-lg sm:rounded-xl overflow-hidden flex-shrink-0">
-                   <img src={Array.isArray(p.image) ? p.image[0] : p.image} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+                   <img src={coverOf(p)} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h4 className="font-bold text-sm sm:text-lg truncate">{p.name}</h4>
@@ -2106,7 +2259,7 @@ const ProductCard = ({ product, onClick }) => (
     style={{ touchAction: 'manipulation' }}
   >
     <div className="aspect-[4/5] bg-neutral-100 rounded-[2rem] sm:rounded-[2.5rem] mb-4 relative overflow-hidden">
-      <img src={Array.isArray(product.image) ? product.image[0] : product.image} className="w-full h-full object-cover" loading="lazy" />
+      <img src={coverOf(product)} alt={product.name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
       <div className="absolute top-4 left-4 bg-white/90 backdrop-blur px-3 py-1.5 rounded-xl text-[8px] font-black uppercase tracking-widest text-black shadow-sm">
         {product.brand}
       </div>
@@ -2259,13 +2412,11 @@ const ProductModal = ({ product, onClose, addToCart, currentUser, onOpenLogin, u
   const [selectedSize, setSelectedSize] = useState(null);
   const [aiAdvice, setAiAdvice] = useState(null);
   const [loadingAI, setLoadingAI] = useState(false);
-  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [addedToCart, setAddedToCart] = useState(false);
   const [showCouponToast, setShowCouponToast] = useState(false);
   const [isRedeeming, setIsRedeeming] = useState(false);
 
   useEffect(() => {
-    setActiveImageIndex(0);
     setAddedToCart(false);
     setShowCouponToast(false);
   }, [product]);
@@ -2396,24 +2547,18 @@ const ProductModal = ({ product, onClose, addToCart, currentUser, onOpenLogin, u
         </button>
         <div className="w-full md:w-1/2 bg-neutral-50 flex items-center justify-center p-4 sm:p-8 md:p-12">
           <div className="w-full max-w-md">
-            <div className="aspect-square bg-white rounded-2xl sm:rounded-3xl flex items-center justify-center shadow-inner relative overflow-hidden">
-              <img src={(Array.isArray(product.image) ? product.image[activeImageIndex] : product.image)} className="w-full h-full object-cover" loading="lazy" />
-              {/* Badge de cupón */}
-              {hasCoupon && (
-                <div className="absolute top-3 left-3 bg-green-500 text-white px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider animate-pulse flex items-center gap-1.5">
+            {/* Visor interactivo 3D / 360° (usa las fotos subidas desde el admin) */}
+            <ShoeViewer360
+              key={product.id}
+              images={product.image}
+              model3d={product.model3d || null}
+              alt={product.name}
+              badge={hasCoupon ? (
+                <div className="bg-green-500 text-white px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-wider animate-pulse flex items-center gap-1.5">
                   <Gift size={12} /> 15% OFF
                 </div>
-              )}
-            </div>
-            {Array.isArray(product.image) && product.image.length > 1 && (
-              <div className="mt-3 sm:mt-4 flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                {product.image.map((src, idx) => (
-                  <button key={idx} onClick={() => setActiveImageIndex(idx)} className={`flex-shrink-0 w-14 h-14 sm:w-20 sm:h-20 rounded-lg sm:rounded-xl overflow-hidden border-2 ${activeImageIndex === idx ? 'border-amber-600' : 'border-transparent'}`}>
-                    <img src={src} className="w-full h-full object-cover" loading="lazy" />
-                  </button>
-                ))}
-              </div>
-            )}
+              ) : null}
+            />
           </div>
         </div>
         <div className="w-full md:w-1/2 p-5 sm:p-8 md:p-12 flex flex-col text-left">
@@ -2621,8 +2766,16 @@ const CartDrawer = ({ isOpen, onClose, cart, removeFromCart, clearCart, currentU
     const encodedMessage = encodeURIComponent(message);
     const whatsappUrl = `https://wa.me/${phone}?text=${encodedMessage}`;
     
-    // Abrir WhatsApp solo una vez
-    window.open(whatsappUrl, '_blank');
+    // Detectar si es móvil
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    
+    // En móvil usar location.href para evitar bloqueo de popup
+    // En PC usar window.open para abrir en nueva pestaña
+    if (isMobile) {
+      window.location.href = whatsappUrl;
+    } else {
+      window.open(whatsappUrl, '_blank');
+    }
     
     // Limpiar carrito después de enviar a WhatsApp
     if (clearCart) clearCart();
@@ -2669,7 +2822,7 @@ const CartDrawer = ({ isOpen, onClose, cart, removeFromCart, clearCart, currentU
                   )}
                   
                   <div className="w-20 h-20 bg-white rounded-xl overflow-hidden flex-shrink-0">
-                    <img src={Array.isArray(item.image) ? item.image[0] : item.image} alt={item.name} className="w-full h-full object-cover" />
+                    <img src={coverOf(item)} alt={item.name} className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <h4 className="font-bold text-sm truncate uppercase">{item.name}</h4>
@@ -2828,7 +2981,7 @@ const PromoSection = ({ products, onProductClick, isLoading }) => {
     return (
       <div className="group cursor-pointer bg-zinc-900 rounded-2xl sm:rounded-[2.5rem] p-3 sm:p-4 border border-white/5 hover:border-amber-600/50 transition-all" onClick={() => !expired && onProductClick(p)}>
         <div className="aspect-square rounded-xl sm:rounded-[2rem] overflow-hidden relative mb-4 sm:mb-6">
-          <img src={Array.isArray(p.image) ? p.image[0] : p.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
+          <img src={coverOf(p)} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
           <div className="absolute top-3 right-3 sm:top-4 sm:right-4 bg-amber-600 text-black px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-widest animate-pulse">-{Math.round((1 - p.promoPrice / p.price) * 100)}%</div>
         </div>
         <div className="px-2 sm:px-4 pb-2 sm:pb-4">
@@ -3145,8 +3298,16 @@ export default function App() {
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  
+  // Helper para obtener la clave del carrito basada en el usuario
+  const getCartKey = (uid) => uid ? `verzing_cart_${uid}` : 'verzing_cart_guest';
+  
+  // Inicializar carrito basado en la sesión actual
   const [cart, setCart] = useState(() => {
-    const saved = localStorage.getItem('verzing_cart');
+    const session = localStorage.getItem('verzing_session');
+    const uid = session ? JSON.parse(session).uid : null;
+    const cartKey = uid ? `verzing_cart_${uid}` : 'verzing_cart_guest';
+    const saved = localStorage.getItem(cartKey);
     return saved ? JSON.parse(saved) : [];
   });
   const [isHeaderSticky, setIsHeaderSticky] = useState(false);
@@ -3251,22 +3412,22 @@ export default function App() {
     if (!file) return;
     setIsLoadingHero(true); // Activar estado de carga
     try {
-      // Comprimir imagen antes de guardar
-      const dataUrl = await compressImageFile(file, 1.5);
-      setHeroImage(dataUrl);
-      localStorage.setItem('verzing_hero_image', dataUrl);
-      
-      // Si usa Firestore, también guardar allá
+      // Con Firestore: subir a Storage y guardar sólo la URL. Sin Firestore: data URL local.
+      const imageUrl = usingFirestore ? await uploadHeroImage(file) : await compressImageFile(file, 1.5);
+      setHeroImage(imageUrl);
+      localStorage.setItem('verzing_hero_image', imageUrl);
+
       if (usingFirestore) {
-        await setDoc(doc(db, 'configuracion', 'hero'), { 
-          imageUrl: dataUrl, 
-          updatedAt: new Date().toISOString() 
+        await setDoc(doc(db, 'configuracion', 'hero'), {
+          imageUrl,
+          updatedAt: new Date().toISOString()
         }, { merge: true });
       }
       setIsLoadingHero(false); // Desactivar estado de carga
       return true;
     } catch (err) {
       console.error('Error updating hero image:', err);
+      if (String(err?.code || '').startsWith('storage/')) alert('❌ ' + storageErrorMessage(err));
       setIsLoadingHero(false); // Desactivar en caso de error
       return false;
     }
@@ -3664,13 +3825,36 @@ export default function App() {
   const handleLogin = (user) => {
     const displayName = (user.firstName || user.lastName) ? `${(user.firstName || '').trim()} ${(user.lastName || '').trim()}`.trim() : (user.email || user.username);
     const uid = user.uid || user.username;
+    // Rol admin: cuentas de Firebase cuyo correo está en ADMIN_EMAILS (src/adminConfig.js)
+    const role = isAdminEmail(user.email) ? 'admin' : (user.role || 'user');
+    
+    // Guardar carrito de invitado antes de cambiar de usuario
+    const guestCartKey = 'verzing_cart_guest';
+    const userCartKey = `verzing_cart_${uid}`;
+    
+    // Cargar carrito del usuario (si existe) o mantener el actual si es nuevo usuario
+    const savedUserCart = localStorage.getItem(userCartKey);
+    const currentGuestCart = localStorage.getItem(guestCartKey);
+    
+    if (savedUserCart) {
+      // Usuario tiene carrito guardado - cargarlo
+      setCart(JSON.parse(savedUserCart));
+    } else if (currentGuestCart && JSON.parse(currentGuestCart).length > 0) {
+      // Usuario nuevo con items en carrito de invitado - transferir
+      const guestItems = JSON.parse(currentGuestCart);
+      setCart(guestItems);
+      localStorage.setItem(userCartKey, JSON.stringify(guestItems));
+    }
+    // Limpiar carrito de invitado después del login
+    localStorage.removeItem(guestCartKey);
+    
     setCurrentUser(displayName);
-    setUserRole(user.role || 'user');
+    setUserRole(role);
     setUserUid(uid); // Usar uid de Firebase para el perfil en Firestore
     localStorage.setItem('verzing_session', JSON.stringify({ 
       username: uid, 
       uid: uid,
-      role: user.role || 'user', 
+      role, 
       displayName,
       email: user.email || '',
       firstName: user.firstName || '',
@@ -3681,11 +3865,16 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    // Cerrar sesión de Firebase siempre (el admin por correo también usa Firebase;
+    // para el admin local es inofensivo)
     try {
       await logout(); // Firebase signOut
     } catch (err) {
       console.error('Logout error:', err);
     }
+    // El carrito del usuario ya está guardado en localStorage con su clave única
+    // Limpiar el estado del carrito (el usuario verá carrito vacío como invitado)
+    setCart([]);
     setCurrentUser(null);
     setUserRole(null);
     setUserUid(null);
@@ -3695,6 +3884,12 @@ export default function App() {
 
   // --- FUNCIONES DEL CARRITO ---
   const addToCart = (product, selectedSize, applyCoupon = false) => {
+    // Admin no puede usar el carrito
+    if (userRole === 'admin') {
+      alert('El administrador no puede agregar productos al carrito');
+      return false;
+    }
+    
     if (!selectedSize) {
       alert('Por favor, selecciona una talla');
       return false;
@@ -3723,7 +3918,8 @@ export default function App() {
 
     setCart(prev => {
       const updated = [...prev, cartItem];
-      localStorage.setItem('verzing_cart', JSON.stringify(updated));
+      const cartKey = getCartKey(userUid);
+      localStorage.setItem(cartKey, JSON.stringify(updated));
       return updated;
     });
 
@@ -3733,14 +3929,16 @@ export default function App() {
   const removeFromCart = (index) => {
     setCart(prev => {
       const updated = prev.filter((_, i) => i !== index);
-      localStorage.setItem('verzing_cart', JSON.stringify(updated));
+      const cartKey = getCartKey(userUid);
+      localStorage.setItem(cartKey, JSON.stringify(updated));
       return updated;
     });
   };
 
   const clearCart = () => {
     setCart([]);
-    localStorage.removeItem('verzing_cart');
+    const cartKey = getCartKey(userUid);
+    localStorage.removeItem(cartKey);
   }; 
 
   // Catalog filtering is handled inside the new <CatalogSection /> component.

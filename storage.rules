@@ -1,0 +1,49 @@
+rules_version = '2';
+
+// Reglas de Firebase Storage para Verzing.
+// Despliega con:  npx firebase deploy --only storage
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Debe ser LA MISMA lista que ADMIN_EMAILS en src/adminConfig.js (en minúsculas).
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in [
+          // 'tucorreo@ejemplo.com',
+          'reemplaza-con-tu-correo@verzing.invalid'
+        ];
+    }
+
+    function isImage(maxMB) {
+      return request.resource.size < maxMB * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Fotos y miniaturas de productos: cualquiera las ve, sólo el admin sube/borra
+    match /productos/{productId}/{file} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isImage(5);
+      allow delete: if isAdmin();
+    }
+
+    // Imagen del hero / portada
+    match /config/{file} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isImage(5);
+      allow delete: if isAdmin();
+    }
+
+    // Modelos 3D (.glb) para el visor
+    match /modelos/{file} {
+      allow read: if true;
+      allow create, update: if isAdmin() && request.resource.size < 30 * 1024 * 1024;
+      allow delete: if isAdmin();
+    }
+
+    // Todo lo demás, cerrado
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
